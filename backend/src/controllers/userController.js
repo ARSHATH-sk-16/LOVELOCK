@@ -132,8 +132,50 @@ const updateUserProfile = async (req, res) => {
   }
 };
 
+const findUserByPhone = async (req, res) => {
+  try {
+    const { phone_number } = req.params;
+
+    if (!phone_number) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Phone number is required',
+      });
+    }
+
+    const result = await pool.query(
+      `SELECT id, full_name
+       FROM users
+       WHERE phone_number = $1
+         AND is_active = TRUE`,
+      [phone_number]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'No LOVELOCK account found with this mobile number',
+      });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      user: result.rows[0],
+    });
+
+  } catch (error) {
+    console.error('Find user error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to find user',
+    });
+  }
+};
+
 module.exports = {
   registerUser,
   getUserProfile,
   updateUserProfile,
+  findUserByPhone,
 };

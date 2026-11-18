@@ -16,19 +16,30 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
 type Props = {
-  onContinue: (phone: string) => void;
+  onSignIn: (phone: string) => void;
+  onSignUp: (phone: string) => void;
 };
 
-export default function WelcomeScreen({ onContinue }: Props) {
+export default function WelcomeScreen({ onSignIn, onSignUp  }: Props) {
   const [phone, setPhone] = useState('');
 
-  const handleContinue = () => {
+  const validatePhone = () => {
     if (phone.length !== 10) {
       alert('Please enter a valid 10-digit mobile number.');
-      return;
+      return false;
     }
 
-    onContinue('+91' + phone);
+    return true;
+  };
+
+  const handleSignIn = () => {
+    if (!validatePhone()) return;
+    onSignIn('+91' + phone);
+  };
+
+  const handleSignUp = () => {
+    if (!validatePhone()) return;
+    onSignUp('+91' + phone);
   };
 
   return (
@@ -126,30 +137,34 @@ export default function WelcomeScreen({ onContinue }: Props) {
             </View>
 
             <Pressable
-              onPress={handleContinue}
+              onPress={handleSignIn}
               style={({ pressed }) => [
                 styles.button,
                 pressed && styles.buttonPressed,
               ]}
             >
               <LinearGradient
-                colors={[
-                  Colors.lovePink,
-                  Colors.softRose,
-                ]}
+                colors={[Colors.lovePink, Colors.softRose]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.buttonGradient}
               >
-                <Text style={styles.buttonText}>
-                  CONTINUE
-                </Text>
+                <Text style={styles.buttonText}>SIGN IN</Text>
                 <AppIcon
                   name="chevronRight"
                   size={23}
                   color={Colors.midnightBlack}
                 />
               </LinearGradient>
+            </Pressable>
+
+            <Pressable
+              onPress={handleSignUp}
+              style={styles.signUpButton}
+            >
+              <Text style={styles.signUpButtonText}>
+                CREATE NEW ACCOUNT
+              </Text>
             </Pressable>
 
             <Text style={styles.terms}>
@@ -178,6 +193,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 25,
     paddingTop: 35,
     paddingBottom: 25,
+  },
+
+    signUpButton: {
+    height: 54,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.lovePink,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 13,
+  },
+
+  signUpButtonText: {
+    color: Colors.softRose,
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 1.5,
   },
 
   header: {

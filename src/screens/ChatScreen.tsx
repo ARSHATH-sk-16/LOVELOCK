@@ -1,5 +1,5 @@
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -17,7 +17,13 @@ import AppIcon from '../components/AppIcon';
 
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import { io, Socket } from 'socket.io-client';
 import { Colors } from '../theme/colors';
+
+const API_URL =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:5000'
+    : 'http://localhost:5000';
 
 type MediaItem = {
   uri: string;
@@ -27,54 +33,153 @@ type MediaItem = {
 };
 
 type Message = {
-  id: number;
+  id: string;
   text: string;
   time: string;
   sent: boolean;
+  isRead: boolean;
   media?: MediaItem;
 };
 
 type Props = {
   userName: string;
   partnerName: string;
+  userId: string;
+  relationshipId: string;
   onBack: () => void;
 };
 
 export default function ChatScreen({
   userName,
   partnerName,
+  userId,
+  relationshipId,
   onBack,
 }: Props) {
+  const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => {
+    loadMessages();
+  }, [userId, relationshipId]);
+
+  useEffect(() => {
+    const socket = io(API_URL);
+
+    socketRef.current = socket;
+
+    socket.on('receive_message', (item) => {
+      const incomingMessage: Message = {
+        id: item.id,
+        text: item.message_text || '',
+        time: new Date(item.sent_at).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        sent: item.sender_id === userId,
+        isRead: item.is_read,
+        media: item.media_url
+          ? {
+              uri: item.media_url,
+              type: item.message_type,
+            }
+          : undefined,
+      };
+
+      setMessages(previous => {
+        // Avoid adding the same message twice
+        if (previous.some(message => message.id === incomingMessage.id)) {
+          return previous;
+        }
+
+        return [...previous, incomingMessage];
+      });
+    });
+
+    socket.on('connect', () => {
+      console.log('LOVELOCK chat connected:', socket.id);
+
+      socket.emit(
+        'join_relationship',
+        {
+          relationshipId,
+          userId,
+        },
+        (response: {
+          status: string;
+          message: string;
+        }) => {
+          if (response.status === 'success') {
+            console.log('LOVELOCK private chat joined successfully ❤️');
+          } else {
+            console.log('Unable to join chat:', response.message);
+          }
+        }
+      );
+    });
+
+    socket.on('connect_error', (error) => {
+      console.log('LOVELOCK chat connection error:', error.message);
+    });
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [userId, relationshipId]);
+
   const [message, setMessage] = useState('');
   const [selectedMedia, setSelectedMedia] =
     useState<MediaItem | null>(null);
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 1,
-      text: `Hey ${userName} ❤️`,
-      time: '09:30 AM',
-      sent: false,
-    },
-    {
-      id: 2,
-      text: 'Hey! How are you? ❤️',
-      time: '09:31 AM',
-      sent: true,
-    },
-    {
-      id: 3,
-      text: 'I was thinking about you.',
-      time: '09:32 AM',
-      sent: false,
-    },
-    {
-      id: 4,
-      text: 'You are always in my thoughts. ♡',
-      time: '09:33 AM',
-      sent: true,
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  const loadMessages = async () => {
+    try {
+      // Mark received messages as read
+      await fetch(`${API_URL}/api/messages/read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          relationship_id: relationshipId,
+          user_id: userId,
+        }),
+      });
+
+      const response = await fetch(
+        `${API_URL}/api/messages/${relationshipId}?user_id=${userId}&limit=20`
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Unable to load messages');
+      }
+
+      const loadedMessages: Message[] = result.messages.map((item: any) => ({
+        id: item.id,
+        text: item.message_text || '',
+        time: new Date(item.sent_at).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        sent: item.sender_id === userId,
+        isRead: item.is_read,
+        media: item.media_url
+          ? {
+              uri: item.media_url,
+              type: item.message_type,
+            }
+          : undefined,
+      }));
+
+      setMessages(loadedMessages);
+    } catch (error) {
+      console.error('LOVELOCK message loading error:', error);
+      Alert.alert('LOVELOCK', 'Unable to load your conversation.');
+    }
+  };
 
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
@@ -162,18 +267,41 @@ export default function ChatScreen({
       return;
     }
 
-    const newMessage: Message = {
-      id: Date.now(),
-      text: trimmedMessage,
-      time: getCurrentTime(),
-      sent: true,
-      media: selectedMedia || undefined,
-    };
+    // Media uploads are not connected yet
+    if (selectedMedia) {
+      Alert.alert(
+        'LOVELOCK',
+        'Photo and video sharing will be available after media storage is connected.'
+      );
+      return;
+    }
 
-    setMessages(previous => [...previous, newMessage]);
+    const socket = socketRef.current;
 
-    setMessage('');
-    setSelectedMedia(null);
+    if (!socket || !socket.connected) {
+      Alert.alert(
+        'LOVELOCK',
+        'Chat connection is unavailable. Please try again.'
+      );
+      return;
+    }
+
+    socket.emit(
+      'send_message',
+      {
+        relationship_id: relationshipId,
+        sender_id: userId,
+        message_type: 'text',
+        message_text: trimmedMessage,
+      },
+      (response: { status: string; message: string }) => {
+        if (response.status === 'success') {
+          setMessage('');
+        } else {
+          Alert.alert('LOVELOCK', response.message);
+        }
+      }
+    );
   };
 
   // MESSAGE MEDIA DISPLAY

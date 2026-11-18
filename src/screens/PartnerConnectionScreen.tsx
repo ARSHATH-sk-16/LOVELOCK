@@ -1,8 +1,8 @@
 import AppIcon from '../components/AppIcon';
-import { useState } from 'react';
+import { useEffect,useState } from 'react';
+import { Alert, Platform } from 'react-native';
 import {
     KeyboardAvoidingView,
-    Platform,
     Pressable,
     ScrollView,
     StatusBar,
@@ -15,10 +15,19 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
+const API_URL =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:5000'
+    : 'http://localhost:5000';
+
 type Props = {
   userName: string;
+  userId: string;
   onBack: () => void;
-  onConnected: (partnerName: string) => void;
+  onConnected: (
+    partnerName: string,
+    relationshipId: string
+  ) => void;
 };
 
 type ConnectionState =
@@ -32,6 +41,7 @@ type ConnectionState =
 
 export default function PartnerConnectionScreen({
   userName,
+  userId,
   onBack,
   onConnected,
 }: Props) {
@@ -40,31 +50,263 @@ export default function PartnerConnectionScreen({
     useState<ConnectionState>('enter');
 
   const [partnerName, setPartnerName] = useState('Your Partner');
+  const [incomingRequestId, setIncomingRequestId] = useState('');
+  const [incomingSenderId, setIncomingSenderId] = useState('');
+  const [loadingRequest, setLoadingRequest] = useState(false);
+  const [incomingSenderName, setIncomingSenderName] = useState('');
+  const [incomingSenderPhone, setIncomingSenderPhone] = useState('');
 
-  const handleContinue = () => {
+  useEffect(() => {
+    const fetchIncomingRequest = async () => {
+      setLoadingRequest(true);
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/partners/requests/${userId}`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.message || 'Unable to retrieve incoming requests.'
+          );
+        }
+
+        if (result.requests && result.requests.length > 0) {
+          const request = result.requests[0];
+
+          setIncomingRequestId(request.request_id);
+          setIncomingSenderId(request.sender_id);
+          setIncomingSenderName(request.sender_name);
+          setIncomingSenderPhone(request.sender_phone);
+
+          setPartnerName(request.sender_name);
+          setPhone(request.sender_phone.replace('+91', ''));
+          setConnectionState('incoming');
+        }
+      } catch (error) {
+        console.error('Incoming request error:', error);
+      } finally {
+        setLoadingRequest(false);
+      }
+    };
+
+    fetchIncomingRequest();
+  }, [userId]);
+
+  
+  const handleContinue = async () => {
     if (phone.length !== 10) {
-      alert('Please enter a valid 10-digit mobile number.');
+      Alert.alert('LOVELOCK', 'Please enter a valid 10-digit mobile number.');
       return;
     }
 
-    setConnectionState('confirm');
+    try {
+      const phoneNumber = `+91${phone}`;
+
+      const response = await fetch(
+        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'LOVELOCK',
+          result.message || 'No LOVELOCK account found with this number.'
+        );
+        return;
+      }
+
+      if (result.user.id === userId) {
+        Alert.alert('LOVELOCK', 'You cannot send a request to yourself.');
+        return;
+      }
+
+      // Save the recipient's registered details
+      setPartnerName(result.user.full_name || 'LOVELOCK User');
+      setIncomingSenderPhone(phoneNumber);
+
+      // Display the confirmation screen
+      setConnectionState('confirm');
+
+    } catch (error) {
+      console.error('Partner lookup error:', error);
+
+      Alert.alert(
+        'LOVELOCK',
+        'Unable to connect to the server. Please try again.'
+      );
+    }
   };
 
-  const sendRequest = () => {
-    // FRONTEND DEMO ONLY.
-    // Actual request creation will happen through NestJS.
-    setConnectionState('pending');
+  const sendRequest = async () => {
+    try {
+      const phoneNumber = `+91${phone}`;
+
+      // Find the partner using their registered mobile number
+      const lookupResponse = await fetch(
+        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`
+      );
+
+      const lookupResult = await lookupResponse.json();
+
+      if (!lookupResponse.ok) {
+        Alert.alert(
+          'LOVELOCK',
+          lookupResult.message || 'Partner account not found.'
+        );
+        return;
+      }
+
+      const receiverId = lookupResult.user.id;
+
+      // Send the actual partner request
+      const requestResponse = await fetch(
+        `${API_URL}/api/partners/send`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            sender_id: userId,
+            receiver_id: receiverId,
+          }),
+        }
+      );
+
+      const requestResult = await requestResponse.json();
+
+      if (!requestResponse.ok) {
+        Alert.alert(
+          'LOVELOCK',
+          requestResult.message || 'Unable to send partner request.'
+        );
+        return;
+      }
+
+      setPartnerName(lookupResult.user.full_name);
+      setConnectionState('pending');
+
+      Alert.alert(
+        'LOVELOCK',
+        'Your partner request has been sent successfully! ❤️'
+      );
+
+    } catch (error) {
+      console.error('Partner request error:', error);
+
+      Alert.alert(
+        'LOVELOCK',
+        'Unable to connect to the LOVELOCK server.'
+      );
+    }
   };
 
-  const handleAccept = () => {
-    // FRONTEND DEMO ONLY.
-    // Both users must accept on the real backend.
-    setConnectionState('connected');
-    onConnected(partnerName);
+  const handleAccept = async () => {
+    if (!incomingRequestId) {
+      Alert.alert('LOVELOCK', 'No valid incoming request found.');
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/partners/accept`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: incomingRequestId,
+            receiver_id: userId,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'LOVELOCK',
+          result.message || 'Unable to accept request.'
+        );
+        return;
+      }
+
+      const newRelationshipId = result.relationship.id;
+
+      setConnectionState('connected');
+
+      onConnected(partnerName, newRelationshipId);
+
+      Alert.alert(
+        'LOVELOCK',
+        'You are now connected! ❤️'
+      );
+
+    } catch (error) {
+      console.error('Accept request error:', error);
+
+      Alert.alert(
+        'LOVELOCK',
+        'Unable to connect to the server.'
+      );
+    }
   };
 
-  const handleReject = () => {
-    setConnectionState('rejected');
+  const handleReject = async () => {
+    if (!incomingRequestId) {
+      Alert.alert('LOVELOCK', 'No incoming request found.');
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/partners/reject`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: incomingRequestId,
+            receiver_id: userId,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'LOVELOCK',
+          result.message || 'Unable to reject request.'
+        );
+        return;
+      }
+
+      setIncomingRequestId('');
+      setIncomingSenderId('');
+      setIncomingSenderName('');
+      setIncomingSenderPhone('');
+      setConnectionState('enter');
+
+      Alert.alert(
+        'LOVELOCK',
+        'Partner request rejected.'
+      );
+
+    } catch (error) {
+      console.error('Reject request error:', error);
+
+      Alert.alert(
+        'LOVELOCK',
+        'Unable to connect to the server.'
+      );
+    }
   };
 
   const resetConnection = () => {
@@ -165,18 +407,6 @@ export default function PartnerConnectionScreen({
             Nothing happens without mutual consent.
           </Text>
         </View>
-        <Text style={styles.demoLabel}>
-        FRONTEND PREVIEW
-        </Text>
-
-        <Pressable
-        onPress={() => setConnectionState('unavailable')}
-        style={styles.demoButton}
-        >
-        <Text style={styles.demoButtonText}>
-            Preview already-in-relationship screen
-        </Text>
-        </Pressable>
       </View>
     </>
   );
@@ -195,13 +425,18 @@ export default function PartnerConnectionScreen({
 
       <Text style={styles.description}>
         You're about to send a relationship
-        request to this mobile number.
+        request to this person.
       </Text>
 
       <View style={styles.numberCard}>
         <Text style={styles.label}>REQUEST TO</Text>
-        <Text style={styles.number}>
-          +91 {phone}
+
+        <Text style={styles.partnerName}>
+          {partnerName}
+        </Text>
+
+        <Text style={styles.description}>
+          {incomingSenderPhone}
         </Text>
       </View>
 
@@ -315,8 +550,13 @@ export default function PartnerConnectionScreen({
 
       <View style={styles.numberCard}>
         <Text style={styles.label}>REQUEST FROM</Text>
-        <Text style={styles.number}>
-          +91 {phone}
+
+        <Text style={styles.partnerName}>
+          {incomingSenderName || 'LOVELOCK User'}
+        </Text>
+
+        <Text style={styles.description}>
+          {incomingSenderPhone}
         </Text>
       </View>
 
