@@ -1,3 +1,4 @@
+
 import AppIcon from '../components/AppIcon';
 import React, { useState } from 'react';
 import {
@@ -9,29 +10,55 @@ import {
   StatusBar,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
 } from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
 type Props = {
-  onComplete: (name: string) => void;
+  onComplete: (
+    name: string,
+    email: string,
+    pin: string
+  ) => void;
 };
 
 export default function ProfileSetupScreen({
   onComplete,
 }: Props) {
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pin, setPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
 
   const handleContinue = () => {
     const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
     if (cleanName.length < 2) {
       alert('Please enter a name with at least 2 characters.');
       return;
     }
 
-    onComplete(cleanName);
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(cleanEmail)) {
+      alert('Please enter a valid Gmail address.');
+      return;
+    }
+
+    if (!/^\d{4}$/.test(pin)) {
+      alert('Your PIN must contain exactly 4 digits.');
+      return;
+    }
+
+    if (pin !== confirmPin) {
+      alert('Your PINs do not match.');
+      return;
+    }
+
+    onComplete(cleanName, cleanEmail, pin);
   };
 
   return (
@@ -51,72 +78,125 @@ export default function ProfileSetupScreen({
         style={styles.content}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.hero}>
+        <Pressable
+          onPress={() => {}}
+          style={styles.hero}
+        >
           <Text style={styles.logo}>LOVELOCK</Text>
 
           <AppIcon
             name="heart"
-            size={55}
+            size={48}
             color={Colors.lovePink}
           />
 
           <Text style={styles.title}>
-            Let's make it{'\n'}
+            Let's make it{' \n'}
             <Text style={styles.highlight}>personal.</Text>
           </Text>
 
           <Text style={styles.subtitle}>
-            Every beautiful connection starts
-            {'\n'}with knowing each other.
+            Your story starts with a few little details.
           </Text>
-        </View>
+        </Pressable>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>
-            Create your profile
-          </Text>
+        <ScrollView
+          style={styles.formScroll}
+          contentContainerStyle={styles.formContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>
+              Create your profile
+            </Text>
 
-          <Text style={styles.description}>
-            What should we call you?
-          </Text>
+            <Text style={styles.description}>
+              Tell us a little about yourself.
+            </Text>
 
-          <Text style={styles.label}>
-            YOUR DISPLAY NAME
-          </Text>
+            <Text style={styles.label}>YOUR FULL NAME</Text>
 
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Enter your name"
-            placeholderTextColor={Colors.dreamPurple}
-            maxLength={30}
-            autoCapitalize="words"
-          />
+            <TextInput
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder="Enter your name"
+              placeholderTextColor={Colors.dreamPurple}
+              maxLength={100}
+              autoCapitalize="words"
+            />
 
-          <Text style={styles.hint}>
-            You can change your display name later.
-          </Text>
+            <Text style={styles.label}>YOUR GMAIL ADDRESS</Text>
 
-          <Pressable
-            onPress={handleContinue}
-            style={styles.button}
-          >
-            <LinearGradient
-              colors={[Colors.lovePink, Colors.softRose]}
-              style={styles.buttonGradient}
+            <TextInput
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Enter your Gmail address"
+              placeholderTextColor={Colors.dreamPurple}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={255}
+            />
+
+            <Text style={styles.label}>CREATE YOUR 4-DIGIT PIN</Text>
+
+            <TextInput
+              style={styles.input}
+              value={pin}
+              onChangeText={(value) =>
+                setPin(value.replace(/\D/g, '').slice(0, 4))
+              }
+              placeholder="Enter 4-digit PIN"
+              placeholderTextColor={Colors.dreamPurple}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+            />
+
+            <Text style={styles.label}>CONFIRM YOUR PIN</Text>
+
+            <TextInput
+              style={styles.input}
+              value={confirmPin}
+              onChangeText={(value) =>
+                setConfirmPin(value.replace(/\D/g, '').slice(0, 4))
+              }
+              placeholder="Re-enter your PIN"
+              placeholderTextColor={Colors.dreamPurple}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+            />
+
+            <Text style={styles.hint}>
+              Your PIN will be securely protected and used
+              whenever you log in.
+            </Text>
+
+            <Pressable
+              onPress={handleContinue}
+              style={styles.button}
             >
-              <Text style={styles.buttonText}>
-                CREATE MY PROFILE
-              </Text>
-              <AppIcon
-                name="chevronRight"
-                size={23}
-                color={Colors.midnightBlack}
-              />
-            </LinearGradient>
-          </Pressable>
-        </View>
+              <LinearGradient
+                colors={[Colors.lovePink, Colors.softRose]}
+                style={styles.buttonGradient}
+              >
+                <Text style={styles.buttonText}>
+                  CREATE MY ACCOUNT
+                </Text>
+
+                <AppIcon
+                  name="chevronRight"
+                  size={23}
+                  color={Colors.midnightBlack}
+                />
+              </LinearGradient>
+            </Pressable>
+          </View>
+        </ScrollView>
 
         <Text style={styles.footer}>
           MADE WITH LOVE · LOVELOCK
@@ -133,12 +213,13 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    justifyContent: 'space-between',
-    padding: 25,
+    paddingHorizontal: 25,
+    paddingTop: 15,
   },
   hero: {
     alignItems: 'center',
-    marginTop: 35,
+    marginTop: 15,
+    marginBottom: 12,
   },
   logo: {
     color: Colors.softRose,
@@ -146,13 +227,12 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 4,
   },
-
   title: {
     color: Colors.softRose,
-    fontSize: 34,
+    fontSize: 30,
     fontWeight: '900',
     textAlign: 'center',
-    lineHeight: 43,
+    lineHeight: 38,
   },
   highlight: {
     color: Colors.lovePink,
@@ -160,9 +240,15 @@ const styles = StyleSheet.create({
   subtitle: {
     color: Colors.dreamPurple,
     textAlign: 'center',
-    fontSize: 14,
-    lineHeight: 23,
-    marginTop: 15,
+    fontSize: 13,
+    marginTop: 10,
+  },
+  formScroll: {
+    flex: 1,
+  },
+  formContent: {
+    flexGrow: 1,
+    paddingBottom: 15,
   },
   card: {
     backgroundColor: Colors.deepPurple,
@@ -178,34 +264,36 @@ const styles = StyleSheet.create({
   },
   description: {
     color: Colors.dreamPurple,
-    fontSize: 14,
-    marginTop: 12,
-    marginBottom: 25,
+    fontSize: 13,
+    marginTop: 10,
+    marginBottom: 20,
   },
   label: {
     color: Colors.lovePink,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 2,
-    marginBottom: 10,
+    letterSpacing: 1.5,
+    marginTop: 17,
+    marginBottom: 9,
   },
   input: {
-    height: 57,
+    height: 54,
     borderWidth: 1,
     borderColor: Colors.rockstarBlue,
     borderRadius: 13,
     backgroundColor: Colors.midnightBlack,
     color: Colors.softRose,
     paddingHorizontal: 15,
-    fontSize: 16,
+    fontSize: 15,
   },
   hint: {
     color: Colors.dreamPurple,
     fontSize: 11,
-    marginTop: 12,
+    lineHeight: 17,
+    marginTop: 15,
   },
   button: {
-    marginTop: 25,
+    marginTop: 24,
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -219,14 +307,13 @@ const styles = StyleSheet.create({
     color: Colors.midnightBlack,
     fontWeight: '900',
     letterSpacing: 1,
-    fontSize: 13,
+    fontSize: 12,
   },
-
   footer: {
     color: Colors.dreamPurple,
     textAlign: 'center',
     fontSize: 10,
     letterSpacing: 2,
-    marginVertical: 20,
+    marginVertical: 12,
   },
 });

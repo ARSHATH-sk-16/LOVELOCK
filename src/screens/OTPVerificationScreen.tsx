@@ -1,3 +1,4 @@
+
 import AppIcon from '../components/AppIcon';
 import React, { useState } from 'react';
 import {
@@ -9,14 +10,20 @@ import {
   StatusBar,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
+const API_URL =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:5000'
+    : 'http://localhost:5000';
+
 type Props = {
   phone: string;
-  onVerify: () => void;
+  onVerify: (verificationToken: string) => void;
   onBack: () => void;
 };
 
@@ -26,16 +33,48 @@ export default function OTPVerificationScreen({
   onBack,
 }: Props) {
   const [otp, setOtp] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     if (otp.length !== 6) {
       alert('Please enter all 6 digits.');
       return;
     }
 
-    // Frontend demonstration only.
-    // Real OTP verification will be connected to NestJS later.
-    onVerify();
+    try {
+      setLoading(true);
+
+      const response = await fetch(
+        `${API_URL}/api/auth/dev/verify-otp`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            phone_number: phone,
+            otp: otp,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.verified) {
+        alert(result.message || 'Invalid verification code.');
+        return;
+      }
+
+      alert('Mobile number verified successfully! ❤️');
+
+      onVerify(result.verification_token);
+
+    } catch (error) {
+      console.error('OTP verification error:', error);
+      alert('Unable to connect to LOVELOCK server.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -56,7 +95,7 @@ export default function OTPVerificationScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable onPress={onBack} style={styles.backButton}>
-           <AppIcon
+          <AppIcon
             name="back"
             size={20}
             color={Colors.softRose}
@@ -78,7 +117,7 @@ export default function OTPVerificationScreen({
           </Text>
 
           <Text style={styles.subtitle}>
-            We've sent a verification code to
+            Enter the development verification code for
           </Text>
 
           <Text style={styles.phone}>{phone}</Text>
@@ -90,8 +129,8 @@ export default function OTPVerificationScreen({
           </Text>
 
           <Text style={styles.description}>
-            Enter the 6-digit code to continue
-            creating your LOVELOCK account.
+            Enter the 6-digit code to continue creating
+            your LOVELOCK account.
           </Text>
 
           <TextInput
@@ -106,38 +145,48 @@ export default function OTPVerificationScreen({
             placeholderTextColor={Colors.dreamPurple}
             textAlign="center"
             autoFocus
+            editable={!loading}
           />
 
           <Text style={styles.hint}>
-            FRONTEND DEMO — SMS verification is not connected yet.
+            DEVELOPMENT MODE — TEST OTP: 123456
           </Text>
 
           <Pressable
             onPress={handleVerify}
-            style={styles.button}
+            style={[
+              styles.button,
+              loading && styles.disabledButton,
+            ]}
+            disabled={loading}
           >
             <LinearGradient
               colors={[Colors.lovePink, Colors.softRose]}
               style={styles.buttonGradient}
             >
-              <Text style={styles.buttonText}>
-                VERIFY & CONTINUE
-              </Text>
-              <AppIcon
-                name="chevronRight"
-                size={23}
-                color={Colors.midnightBlack}
-              />
+              {loading ? (
+                <ActivityIndicator
+                  color={Colors.midnightBlack}
+                />
+              ) : (
+                <>
+                  <Text style={styles.buttonText}>
+                    VERIFY & CONTINUE
+                  </Text>
+
+                  <AppIcon
+                    name="chevronRight"
+                    size={23}
+                    color={Colors.midnightBlack}
+                  />
+                </>
+              )}
             </LinearGradient>
           </Pressable>
 
-          <Pressable
-            onPress={() => alert('SMS integration will be added later.')}
-          >
-            <Text style={styles.resend}>
-              Didn't receive the code? RESEND
-            </Text>
-          </Pressable>
+          <Text style={styles.resend}>
+            WhatsApp verification will be connected later.
+          </Text>
         </View>
 
         <Text style={styles.footer}>
@@ -162,12 +211,6 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     alignSelf: 'flex-start',
   },
-  backText: {
-    color: Colors.softRose,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 2,
-  },
   hero: {
     alignItems: 'center',
     marginVertical: 20,
@@ -178,7 +221,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 4,
   },
-
   title: {
     color: Colors.softRose,
     fontSize: 34,
@@ -193,6 +235,7 @@ const styles = StyleSheet.create({
     color: Colors.dreamPurple,
     fontSize: 14,
     marginTop: 18,
+    textAlign: 'center',
   },
   phone: {
     color: Colors.softRose,
@@ -242,11 +285,15 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
   },
+  disabledButton: {
+    opacity: 0.6,
+  },
   buttonGradient: {
     height: 55,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    gap: 8,
   },
   buttonText: {
     color: Colors.midnightBlack,
@@ -254,12 +301,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 1,
   },
-
   resend: {
     color: Colors.lovePink,
     textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 11,
     marginTop: 22,
   },
   footer: {

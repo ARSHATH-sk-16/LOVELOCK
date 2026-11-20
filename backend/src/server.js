@@ -10,6 +10,8 @@ const userRoutes = require('./routes/userRoutes');
 const partnerRoutes = require('./routes/partnerRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 
+const authRoutes = require('./routes/authRoutes');
+
 const app = express();
 const server = http.createServer(app);
 
@@ -180,6 +182,7 @@ app.use(express.json());
 app.use('/api/users', userRoutes);
 app.use('/api/partners', partnerRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/auth', authRoutes);
 
 // Backend welcome route
 app.get('/', (req, res) => {

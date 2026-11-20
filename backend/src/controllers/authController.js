@@ -1,0 +1,373 @@
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const pool = require('../config/database');
+const sendEmail = require('../services/emailService');
+
+const verifyDevelopmentOTP = async (req, res) => {
+  try {
+    if (
+      process.env.NODE_ENV === 'production' ||
+      process.env.ENABLE_TEST_OTP !== 'true'
+    ) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Development OTP verification is disabled.',
+      });
+    }
+
+    const { phone_number, otp } = req.body;
+
+    if (!phone_number || !otp) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number and OTP are required.',
+      });
+    }
+
+    const cleanPhone = phone_number.trim();
+    const testOTP = process.env.TEST_OTP_CODE;
+
+    if (!testOTP || String(otp) !== testOTP) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'Invalid verification code.',
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        status: 'error',
+        message: 'Authentication configuration is missing.',
+      });
+    }
+
+    const jwt = require('jsonwebtoken');
+
+    // Issue a temporary signup verification token.
+    const verificationToken = jwt.sign(
+      {
+        phone_number: cleanPhone,
+        purpose: 'signup',
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: '10m',
+      }
+    );
+
+    return res.status(200).json({
+      status: 'success',
+      verified: true,
+      message: 'Development OTP verified successfully.',
+      phone_number: cleanPhone,
+      verification_token: verificationToken,
+      expires_in: 600,
+    });
+
+  } catch (error) {
+    console.error('Development OTP error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'OTP verification failed.',
+    });
+  }
+};
+
+// Mobile number + 4-digit PIN login
+const loginWithPIN = async (req, res) => {
+  try {
+    const { phone_number, pin } = req.body;
+
+    if (!phone_number || !pin) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number and PIN are required.',
+      });
+    }
+
+    if (!/^\d{4}$/.test(String(pin))) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'PIN must contain exactly 4 digits.',
+      });
+    }
+
+    const result = await pool.query(
+      `SELECT id, phone_number, full_name, email, pin_hash, email_verified
+       FROM users
+       WHERE phone_number = $1
+         AND is_active = TRUE`,
+      [phone_number.trim()]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'Invalid mobile number or PIN.',
+      });
+    }
+
+    const user = result.rows[0];
+
+    if (!user.pin_hash) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'PIN setup is required for this account.',
+      });
+    }
+
+    const pinMatches = await bcrypt.compare(
+      String(pin),
+      user.pin_hash
+    );
+
+    if (!pinMatches) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'Invalid mobile number or PIN.',
+      });
+    }
+
+    if (!user.email_verified) {
+        return res.status(403).json({
+            status: 'error',
+            code: 'EMAIL_NOT_VERIFIED',
+            message: 'Please verify your email before signing in.',
+            user: {
+            id: user.id,
+            full_name: user.full_name,
+            email: user.email,
+            phone_number: user.phone_number,
+            },
+        });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Login successful!',
+      user: {
+        id: user.id,
+        phone_number: user.phone_number,
+        full_name: user.full_name,
+        email: user.email,
+      },
+    });
+
+  } catch (error) {
+    console.error('PIN login error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to log in.',
+    });
+  }
+};
+
+const sendEmailVerification = async (req, res) => {
+  let verificationCodeId;
+
+  try {
+    const { user_id } = req.body;
+
+    if (!user_id) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'User ID is required.',
+      });
+    }
+
+    const userResult = await pool.query(
+      `SELECT id, full_name, email, email_verified
+       FROM users
+       WHERE id = $1 AND is_active = TRUE`,
+      [user_id]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'User account not found.',
+      });
+    }
+
+    const user = userResult.rows[0];
+
+    if (user.email_verified) {
+      return res.status(409).json({
+        status: 'error',
+        message: 'Email is already verified.',
+      });
+    }
+
+    // Prevent repeated email requests.
+    const recentResult = await pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM email_verification_codes
+       WHERE user_id = $1
+       AND created_at > NOW() - INTERVAL '1 minute'`,
+      [user_id]
+    );
+
+    if (recentResult.rows[0].total > 0) {
+      return res.status(429).json({
+        status: 'error',
+        message: 'Please wait one minute before requesting another code.',
+      });
+    }
+
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = await bcrypt.hash(code, 10);
+
+    // Expire previous unused codes before creating a new one.
+    await pool.query(
+      `UPDATE email_verification_codes
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE user_id = $1 AND used_at IS NULL`,
+      [user_id]
+    );
+
+    const codeResult = await pool.query(
+      `INSERT INTO email_verification_codes
+       (user_id, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')
+       RETURNING id`,
+      [user_id, codeHash]
+    );
+
+    verificationCodeId = codeResult.rows[0].id;
+
+    await sendEmail({
+      to: user.email,
+      subject: 'LOVELOCK - Verify Your Email ❤️',
+      textContent:
+        `Hello ${user.full_name}, your LOVELOCK verification code is ${code}. It expires in 10 minutes.`,
+      htmlContent: `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2>Welcome to LOVELOCK ❤️</h2>
+          <p>Hello ${user.full_name},</p>
+          <p>Use this code to verify your email address:</p>
+          <h1 style="letter-spacing: 8px;">${code}</h1>
+          <p>This code expires in 10 minutes.</p>
+          <p>If you did not request this code, please ignore this email.</p>
+        </div>
+      `,
+    });
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Verification code sent to your email.',
+    });
+
+  } catch (error) {
+    if (verificationCodeId) {
+      await pool.query(
+        `UPDATE email_verification_codes
+         SET used_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [verificationCodeId]
+      ).catch(() => {});
+    }
+
+    console.error('Send email verification error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to send verification email. Please try again.',
+    });
+  }
+};
+
+const verifyEmailCode = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { user_id, code } = req.body;
+
+    if (!user_id || !code || !/^\d{6}$/.test(String(code))) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Please provide your user ID and valid 6-digit code.',
+      });
+    }
+
+    await client.query('BEGIN');
+
+    const codeResult = await client.query(
+      `SELECT id, code_hash
+       FROM email_verification_codes
+       WHERE user_id = $1
+       AND used_at IS NULL
+       AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [user_id]
+    );
+
+    if (codeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+
+      return res.status(400).json({
+        status: 'error',
+        message: 'Code is invalid or expired. Please request a new one.',
+      });
+    }
+
+    const savedCode = codeResult.rows[0];
+    const isMatch = await bcrypt.compare(
+      String(code),
+      savedCode.code_hash
+    );
+
+    if (!isMatch) {
+      await client.query('ROLLBACK');
+
+      return res.status(400).json({
+        status: 'error',
+        message: 'Incorrect verification code.',
+      });
+    }
+
+    await client.query(
+      `UPDATE email_verification_codes
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [savedCode.id]
+    );
+
+    await client.query(
+      `UPDATE users
+       SET email_verified = TRUE,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [user_id]
+    );
+
+    await client.query('COMMIT');
+
+    return res.status(200).json({
+      status: 'success',
+      verified: true,
+      message: 'Your email has been verified successfully!',
+    });
+
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Verify email error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to verify email. Please try again.',
+    });
+  } finally {
+    client.release();
+  }
+};
+
+module.exports = {
+  verifyDevelopmentOTP,
+  loginWithPIN,
+  sendEmailVerification,
+  verifyEmailCode,
+};

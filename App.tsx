@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-
+import PINLoginScreen from './src/screens/PINLoginScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import ConnectedCoupleScreen from './src/screens/ConnectedCoupleScreen';
 import HomeScreen from './src/screens/HomeScreen';
@@ -11,6 +12,7 @@ import WelcomeScreen from './src/screens/WelcomeScreen';
 import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import PrivacySettingsScreen from './src/screens/PrivacySettingsScreen';
+import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
 
 const API_URL =
   Platform.OS === 'android'
@@ -21,6 +23,8 @@ type Screen =
   | 'welcome'
   | 'otp'
   | 'profileSetup'
+  | 'pinLogin'
+  | 'emailVerification'
   | 'complete'
   | 'partner'
   | 'chat'
@@ -32,16 +36,74 @@ type AuthMode = 'signin' | 'signup';
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [phone, setPhone] = useState('');
+  const [verificationToken, setVerificationToken] = useState('');
   const [userName, setUserName] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [userId, setUserId] = useState('');
   const [relationshipId, setRelationshipId] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [emailVerifying, setEmailVerifying] = useState(false);
+  const [emailResending, setEmailResending] = useState(false);
 
   const [relationshipStartDate, setRelationshipStartDate] =
     useState<Date | null>(null);
 
+    const saveSession = async (session: {
+      phone: string;
+      userId: string;
+      userName: string;
+      partnerName: string;
+      relationshipId: string;
+      relationshipStartDate: Date | null;
+    }) => {
+      try {
+        await AsyncStorage.setItem(
+          'lovelock_session',
+          JSON.stringify(session)
+        );
+      } catch (error) {
+        console.error('Session saving error:', error);
+      }
+    };
+
+    useEffect(() => {
+      const restoreSession = async () => {
+        try {
+          const savedSession = await AsyncStorage.getItem('lovelock_session');
+
+          if (savedSession) {
+            const session = JSON.parse(savedSession);
+
+            setPhone(session.phone || '');
+            setUserId(session.userId || '');
+            setUserName(session.userName || '');
+            setPartnerName(session.partnerName || '');
+            setRelationshipId(session.relationshipId || '');
+
+            setRelationshipStartDate(
+              session.relationshipStartDate
+                ? new Date(session.relationshipStartDate)
+                : null
+            );
+
+            setScreen('complete');
+          }
+        } catch (error) {
+          console.error('Session restoration error:', error);
+        } finally {
+          setIsRestoringSession(false);
+        }
+      };
+
+      restoreSession();
+    }, []);
+
+    if (isRestoringSession) {
+      return null;
+    }
   // WELCOME SCREEN
 
   if (screen === 'welcome') {
@@ -49,8 +111,7 @@ export default function App() {
       <WelcomeScreen
         onSignIn={(number) => {
           setPhone(number);
-          setAuthMode('signin');
-          setScreen('otp');
+          setScreen('pinLogin');
         }}
         onSignUp={(number) => {
           setPhone(number);
@@ -60,6 +121,144 @@ export default function App() {
       />
     );
   }
+
+
+    // PIN LOGIN
+
+    if (screen === 'pinLogin') {
+      return (
+        <PINLoginScreen
+          phone={phone}
+          onBack={() => setScreen('welcome')}
+          onForgotPIN={() => {
+            alert('Gmail PIN recovery will be added next.');
+          }}
+          onLogin={async (pin) => {
+            try {
+              const response = await fetch(
+                `${API_URL}/api/auth/login`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    phone_number: phone,
+                    pin,
+                  }),
+                }
+              );
+
+              
+              const result = await response.json();
+
+              if (!response.ok) {
+                if (
+                  result.code === 'EMAIL_NOT_VERIFIED' &&
+                  result.user
+                ) {
+                  const unverifiedUser = result.user;
+
+                  setUserId(unverifiedUser.id);
+                  setUserName(unverifiedUser.full_name || '');
+                  setUserEmail(unverifiedUser.email || '');
+                  setPartnerName('');
+                  setRelationshipId('');
+                  setRelationshipStartDate(null);
+
+                  setScreen('emailVerification');
+
+                  try {
+                    const emailResponse = await fetch(
+                      `${API_URL}/api/auth/send-email-verification`,
+                      {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                          user_id: unverifiedUser.id,
+                        }),
+                      }
+                    );
+
+                    const emailResult = await emailResponse.json();
+
+                    if (!emailResponse.ok) {
+                      alert(
+                        emailResult.message ||
+                        'Unable to send verification code. Please use Resend Code.'
+                      );
+                    }
+                  } catch (emailError) {
+                    console.error('Verification email error:', emailError);
+                    alert('Unable to send email. Please use Resend Code.');
+                  }
+
+                  return;
+                }
+
+                alert(result.message || 'Invalid mobile number or PIN.');
+                return;
+              }
+
+
+              const loggedInUser = result.user;
+
+              setUserId(loggedInUser.id);
+              setUserName(loggedInUser.full_name || '');
+              setPartnerName('');
+              setRelationshipId('');
+              setRelationshipStartDate(null);
+
+              const relationshipResponse = await fetch(
+                `${API_URL}/api/partners/relationship/${loggedInUser.id}`
+              );
+
+              const relationshipResult =
+                await relationshipResponse.json();
+
+              let restoredPartnerName = '';
+              let restoredRelationshipId = '';
+              let restoredStartDate: Date | null = null;
+
+              if (
+                relationshipResponse.ok &&
+                relationshipResult.relationship
+              ) {
+                const relationship = relationshipResult.relationship;
+
+                restoredPartnerName = relationship.partner_name;
+                restoredRelationshipId = relationship.relationship_id;
+                restoredStartDate = new Date(
+                  relationship.relationship_start_date
+                );
+
+                setPartnerName(restoredPartnerName);
+                setRelationshipId(restoredRelationshipId);
+                setRelationshipStartDate(restoredStartDate);
+              }
+
+              await saveSession({
+                phone,
+                userId: loggedInUser.id,
+                userName: loggedInUser.full_name || '',
+                partnerName: restoredPartnerName,
+                relationshipId: restoredRelationshipId,
+                relationshipStartDate: restoredStartDate,
+              });
+
+              setScreen('complete');
+
+            } catch (error) {
+              console.error('PIN login error:', error);
+              alert('Unable to connect to LOVELOCK server.');
+            }
+          }}
+        />
+      );
+    }
+
   // OTP VERIFICATION
 
   if (screen === 'otp') {
@@ -67,7 +266,8 @@ export default function App() {
       <OTPVerificationScreen
         phone={phone}
         onBack={() => setScreen('welcome')}
-        onVerify={async () => {
+        onVerify={async (token) => {
+          setVerificationToken(token);
           try {
             const response = await fetch(
               `${API_URL}/api/users/phone/${encodeURIComponent(phone)}`
@@ -107,6 +307,30 @@ export default function App() {
                 );
               }
 
+              const restoredPartnerName =
+                relationshipResponse.ok && relationshipResult.relationship
+                  ? relationshipResult.relationship.partner_name
+                  : '';
+
+              const restoredRelationshipId =
+                relationshipResponse.ok && relationshipResult.relationship
+                  ? relationshipResult.relationship.relationship_id
+                  : '';
+
+              const restoredStartDate =
+                relationshipResponse.ok && relationshipResult.relationship
+                  ? new Date(relationshipResult.relationship.relationship_start_date)
+                  : null;
+
+              await saveSession({
+                phone,
+                userId: result.user.id,
+                userName: result.user.full_name || '',
+                partnerName: restoredPartnerName,
+                relationshipId: restoredRelationshipId,
+                relationshipStartDate: restoredStartDate,
+              });
+
               setScreen('complete');
               return;
             }
@@ -137,7 +361,7 @@ export default function App() {
   if (screen === 'profileSetup') {
     return (
       <ProfileSetupScreen
-        onComplete={async (name) => {
+        onComplete={async (name, email, pin) => {
           try {
             const response = await fetch(`${API_URL}/api/users/register`, {
               method: 'POST',
@@ -147,27 +371,157 @@ export default function App() {
               body: JSON.stringify({
                 phone_number: phone,
                 full_name: name,
+                email: email,
+                pin: pin,
+                verification_token: verificationToken,
               }),
             });
 
             const result = await response.json();
 
             if (!response.ok) {
-              alert(result.message || 'Unable to create your profile.');
+              alert(result.message || 'Unable to create your account.');
               return;
             }
 
-            setUserId(result.user.id);
-            setUserName(result.user.full_name);
-            setScreen('complete');
+                setUserId(result.user.id);
+                setUserName(result.user.full_name);
+                setUserEmail(email);
+                setPartnerName('');
+                setRelationshipId('');
+                setRelationshipStartDate(null);
+
+                // Show verification screen before entering the app.
+                setScreen('emailVerification');
+
+                // Send the first verification email.
+                try {
+                  const emailResponse = await fetch(
+                    `${API_URL}/api/auth/send-email-verification`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify({
+                        user_id: result.user.id,
+                      }),
+                    }
+                  );
+
+                  const emailResult = await emailResponse.json();
+
+                  if (!emailResponse.ok) {
+                    alert(
+                      emailResult.message ||
+                      'Account created, but email could not be sent. Please use Resend Code.'
+                    );
+                  }
+                } catch (emailError) {
+                  console.error('Initial verification email error:', emailError);
+                  alert('Account created. Please use Resend Code to receive your verification email.');
+                }
+
+
           } catch (error) {
             console.error('Profile registration error:', error);
             alert('Unable to connect to LOVELOCK server. Please try again.');
           }
         }}
+
       />
     );
   }
+
+
+        // EMAIL VERIFICATION
+
+        if (screen === 'emailVerification') {
+          return (
+            <EmailVerificationScreen
+              email={userEmail}
+              loading={emailVerifying}
+              resending={emailResending}
+              onVerify={async (code) => {
+                try {
+                  setEmailVerifying(true);
+
+                  const response = await fetch(
+                    `${API_URL}/api/auth/verify-email`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify({
+                        user_id: userId,
+                        code,
+                      }),
+                    }
+                  );
+
+                  const result = await response.json();
+
+                  if (!response.ok) {
+                    alert(result.message || 'Email verification failed.');
+                    return;
+                  }
+
+                  await saveSession({
+                    phone,
+                    userId,
+                    userName,
+                    partnerName: '',
+                    relationshipId: '',
+                    relationshipStartDate: null,
+                  });
+
+                  setScreen('complete');
+                  alert('Your email has been verified successfully! ❤️');
+
+                } catch (error) {
+                  console.error('Email verification error:', error);
+                  alert('Unable to connect to LOVELOCK server.');
+                } finally {
+                  setEmailVerifying(false);
+                }
+              }}
+              onResend={async () => {
+                try {
+                  setEmailResending(true);
+
+                  const response = await fetch(
+                    `${API_URL}/api/auth/send-email-verification`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify({
+                        user_id: userId,
+                      }),
+                    }
+                  );
+
+                  const result = await response.json();
+
+                  if (!response.ok) {
+                    alert(result.message || 'Unable to resend verification code.');
+                    return;
+                  }
+
+                  alert('A new verification code has been sent to your email. ❤️');
+
+                } catch (error) {
+                  console.error('Email resend error:', error);
+                  alert('Unable to connect to LOVELOCK server.');
+                } finally {
+                  setEmailResending(false);
+                }
+              }}
+            />
+          );
+        }
 
   // PARTNER CONNECTION
 
@@ -177,10 +531,22 @@ export default function App() {
         userName={userName}
         userId={userId}
         onBack={() => setScreen('complete')}
-        onConnected={(name, newRelationshipId) => {
+        onConnected={async (name, newRelationshipId) => {
+          const startDate = new Date();
+
           setPartnerName(name);
           setRelationshipId(newRelationshipId);
-          setRelationshipStartDate(new Date());
+          setRelationshipStartDate(startDate);
+
+          await saveSession({
+            phone,
+            userId,
+            userName,
+            partnerName: name,
+            relationshipId: newRelationshipId,
+            relationshipStartDate: startDate,
+          });
+
           setScreen('complete');
         }}
       />
@@ -221,14 +587,22 @@ export default function App() {
         userName={userName}
         phoneNumber={phone}
         onBack={() => setScreen('complete')}
-        onLogout={() => {
-          setPhone('');
-          setUserName('');
-          setPartnerName('');
-          setUserId('');
-          setRelationshipId('');
-          setRelationshipStartDate(null);
-          setScreen('welcome');
+        onLogout={async () => {
+          try {
+            await AsyncStorage.removeItem('lovelock_session');
+
+            setPhone('');
+            setUserName('');
+            setPartnerName('');
+            setUserId('');
+            setRelationshipId('');
+            setRelationshipStartDate(null);
+
+            setScreen('welcome');
+          } catch (error) {
+            console.error('Logout error:', error);
+            alert('Unable to log out. Please try again.');
+          }
         }}
         onOpenPrivacy={() => setScreen('privacy')}
       />
