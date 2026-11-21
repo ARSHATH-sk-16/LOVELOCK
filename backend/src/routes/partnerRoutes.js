@@ -1,6 +1,5 @@
 
 const express = require('express');
-
 const router = express.Router();
 
 const {
@@ -10,6 +9,11 @@ const {
   rejectPartnerRequest,
   getUserRelationship,
 } = require('../controllers/partnerController');
+
+const authenticateToken = require('../middleware/authMiddleware');
+
+// All partner routes require login
+router.use(authenticateToken);
 
 // Send a partner connection request
 router.post('/send', sendPartnerRequest);

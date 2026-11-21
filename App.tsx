@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import PINLoginScreen from './src/screens/PINLoginScreen';
+import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import ConnectedCoupleScreen from './src/screens/ConnectedCoupleScreen';
+import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
+import ForgotPINScreen from './src/screens/ForgotPINScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import OTPVerificationScreen from './src/screens/OTPVerificationScreen';
 import PartnerConnectionScreen from './src/screens/PartnerConnectionScreen';
+import PINLoginScreen from './src/screens/PINLoginScreen';
+import PrivacySettingsScreen from './src/screens/PrivacySettingsScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
-import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
-import PrivacySettingsScreen from './src/screens/PrivacySettingsScreen';
-import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
+
 
 const API_URL =
   Platform.OS === 'android'
@@ -24,6 +26,7 @@ type Screen =
   | 'otp'
   | 'profileSetup'
   | 'pinLogin'
+  | 'forgotPIN'
   | 'emailVerification'
   | 'complete'
   | 'partner'
@@ -43,6 +46,7 @@ export default function App() {
   const [userName, setUserName] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [userId, setUserId] = useState('');
+  const [authToken, setAuthToken] = useState('');
   const [relationshipId, setRelationshipId] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [emailVerifying, setEmailVerifying] = useState(false);
@@ -51,6 +55,7 @@ export default function App() {
   const [relationshipStartDate, setRelationshipStartDate] =
     useState<Date | null>(null);
 
+    
     const saveSession = async (session: {
       phone: string;
       userId: string;
@@ -58,6 +63,7 @@ export default function App() {
       partnerName: string;
       relationshipId: string;
       relationshipStartDate: Date | null;
+      token: string;
     }) => {
       try {
         await AsyncStorage.setItem(
@@ -69,6 +75,7 @@ export default function App() {
       }
     };
 
+
     useEffect(() => {
       const restoreSession = async () => {
         try {
@@ -79,6 +86,7 @@ export default function App() {
 
             setPhone(session.phone || '');
             setUserId(session.userId || '');
+            setAuthToken(session.token || '');
             setUserName(session.userName || '');
             setPartnerName(session.partnerName || '');
             setRelationshipId(session.relationshipId || '');
@@ -130,9 +138,7 @@ export default function App() {
         <PINLoginScreen
           phone={phone}
           onBack={() => setScreen('welcome')}
-          onForgotPIN={() => {
-            alert('Gmail PIN recovery will be added next.');
-          }}
+          onForgotPIN={() => setScreen('forgotPIN')}
           onLogin={async (pin) => {
             try {
               const response = await fetch(
@@ -204,6 +210,7 @@ export default function App() {
 
 
               const loggedInUser = result.user;
+              setAuthToken(result.token);
 
               setUserId(loggedInUser.id);
               setUserName(loggedInUser.full_name || '');
@@ -212,11 +219,22 @@ export default function App() {
               setRelationshipStartDate(null);
 
               const relationshipResponse = await fetch(
-                `${API_URL}/api/partners/relationship/${loggedInUser.id}`
+                `${API_URL}/api/partners/relationship/${loggedInUser.id}`,
+                {
+                  method: 'GET',
+                  headers: {
+                    Authorization: `Bearer ${result.token}`,
+                  },
+                }
               );
 
               const relationshipResult =
                 await relationshipResponse.json();
+
+                console.log('LOVELOCK relationship lookup:', {
+                  status: relationshipResponse.status,
+                  result: relationshipResult,
+                });
 
               let restoredPartnerName = '';
               let restoredRelationshipId = '';
@@ -246,6 +264,7 @@ export default function App() {
                 partnerName: restoredPartnerName,
                 relationshipId: restoredRelationshipId,
                 relationshipStartDate: restoredStartDate,
+                token: result.token,
               });
 
               setScreen('complete');
@@ -255,6 +274,18 @@ export default function App() {
               alert('Unable to connect to LOVELOCK server.');
             }
           }}
+        />
+      );
+    }
+
+    // FORGOT PIN
+
+    if (screen === 'forgotPIN') {
+      return (
+        <ForgotPINScreen
+          phoneNumber={phone}
+          onBack={() => setScreen('pinLogin')}
+          onResetSuccess={() => setScreen('pinLogin')}
         />
       );
     }
@@ -329,6 +360,7 @@ export default function App() {
                 partnerName: restoredPartnerName,
                 relationshipId: restoredRelationshipId,
                 relationshipStartDate: restoredStartDate,
+                token: result.token,
               });
 
               setScreen('complete');
@@ -474,6 +506,7 @@ export default function App() {
                     partnerName: '',
                     relationshipId: '',
                     relationshipStartDate: null,
+                    token: result.token,
                   });
 
                   setScreen('complete');
@@ -530,6 +563,7 @@ export default function App() {
       <PartnerConnectionScreen
         userName={userName}
         userId={userId}
+        token={authToken}
         onBack={() => setScreen('complete')}
         onConnected={async (name, newRelationshipId) => {
           const startDate = new Date();
@@ -545,6 +579,7 @@ export default function App() {
             partnerName: name,
             relationshipId: newRelationshipId,
             relationshipStartDate: startDate,
+            token: authToken,
           });
 
           setScreen('complete');
@@ -561,6 +596,7 @@ export default function App() {
         userName={userName}
         partnerName={partnerName}
         userId={userId}
+        token={authToken}
         relationshipId={relationshipId}
         onBack={() => setScreen('complete')}
       />

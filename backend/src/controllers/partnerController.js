@@ -2,7 +2,8 @@
 const pool = require('../config/database');
 
 const sendPartnerRequest = async (req, res) => {
-  const { sender_id, receiver_id } = req.body;
+  const sender_id = req.user.id;
+  const { receiver_id } = req.body;
 
   if (!sender_id || !receiver_id) {
     return res.status(400).json({
@@ -95,7 +96,8 @@ const sendPartnerRequest = async (req, res) => {
 
 
 const acceptPartnerRequest = async (req, res) => {
-  const { request_id, receiver_id } = req.body;
+  const { request_id } = req.body;
+  const receiver_id = req.user.id;
 
   if (!request_id || !receiver_id) {
     return res.status(400).json({
@@ -220,7 +222,7 @@ const acceptPartnerRequest = async (req, res) => {
 
 
 const getPartnerRequests = async (req, res) => {
-  const { user_id } = req.params;
+  const user_id = req.user.id;
 
   try {
     const result = await pool.query(
@@ -257,7 +259,8 @@ const getPartnerRequests = async (req, res) => {
 
 
 const rejectPartnerRequest = async (req, res) => {
-  const { request_id, receiver_id } = req.body;
+  const { request_id } = req.body;
+  const receiver_id = req.user.id;
 
   if (!request_id || !receiver_id) {
     return res.status(400).json({
@@ -303,7 +306,7 @@ const rejectPartnerRequest = async (req, res) => {
 
 
 const getUserRelationship = async (req, res) => {
-  const { user_id } = req.params;
+  const user_id = req.user.id;
 
   if (!user_id) {
     return res.status(400).json({

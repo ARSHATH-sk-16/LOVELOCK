@@ -45,6 +45,7 @@ type Props = {
   userName: string;
   partnerName: string;
   userId: string;
+  token: string;
   relationshipId: string;
   onBack: () => void;
 };
@@ -53,17 +54,29 @@ export default function ChatScreen({
   userName,
   partnerName,
   userId,
+  token,
   relationshipId,
   onBack,
 }: Props) {
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
+    if (!token || !relationshipId) return;
+
     loadMessages();
-  }, [userId, relationshipId]);
+  }, [userId, relationshipId, token]);
 
   useEffect(() => {
-    const socket = io(API_URL);
+    if (!token) return;
+    console.log('LOVELOCK chat authentication:', {
+      hasToken: !!token,
+      relationshipId,
+    });
+    const socket = io(API_URL, {
+      auth: {
+        token: token,
+      },
+    });
 
     socketRef.current = socket;
 
@@ -102,7 +115,6 @@ export default function ChatScreen({
         'join_relationship',
         {
           relationshipId,
-          userId,
         },
         (response: {
           status: string;
@@ -125,7 +137,7 @@ export default function ChatScreen({
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [userId, relationshipId]);
+  }, [token, relationshipId]);
 
   const [message, setMessage] = useState('');
   const [selectedMedia, setSelectedMedia] =
@@ -140,15 +152,21 @@ export default function ChatScreen({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           relationship_id: relationshipId,
-          user_id: userId,
         }),
       });
 
       const response = await fetch(
-        `${API_URL}/api/messages/${relationshipId}?user_id=${userId}&limit=20`
+        `${API_URL}/api/messages/${relationshipId}?limit=20`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const result = await response.json();
@@ -290,7 +308,6 @@ export default function ChatScreen({
       'send_message',
       {
         relationship_id: relationshipId,
-        sender_id: userId,
         message_type: 'text',
         message_text: trimmedMessage,
       },

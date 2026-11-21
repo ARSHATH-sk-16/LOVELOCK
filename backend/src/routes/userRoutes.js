@@ -1,5 +1,5 @@
-const express = require('express');
 
+const express = require('express');
 const router = express.Router();
 
 const {
@@ -9,13 +9,16 @@ const {
   findUserByPhone,
 } = require('../controllers/userController');
 
+const authenticateToken = require('../middleware/authMiddleware');
+
 router.post('/register', registerUser);
 
 // Find a LOVELOCK user by mobile number
 router.get('/phone/:phone_number', findUserByPhone);
 
-router.get('/:id', getUserProfile);
+// Protected profile routes
+router.get('/:id', authenticateToken, getUserProfile);
 
-router.put('/:id', updateUserProfile);
+router.put('/:id', authenticateToken, updateUserProfile);
 
 module.exports = router;

@@ -8,6 +8,11 @@ const {
   markMessagesAsRead,
 } = require('../controllers/messageController');
 
+const authenticateToken = require('../middleware/authMiddleware');
+
+// All chat endpoints require login
+router.use(authenticateToken);
+
 // Send a message
 router.post('/send', sendMessage);
 

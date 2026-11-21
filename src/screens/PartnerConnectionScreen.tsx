@@ -23,6 +23,7 @@ const API_URL =
 type Props = {
   userName: string;
   userId: string;
+  token: string;
   onBack: () => void;
   onConnected: (
     partnerName: string,
@@ -42,6 +43,7 @@ type ConnectionState =
 export default function PartnerConnectionScreen({
   userName,
   userId,
+  token,
   onBack,
   onConnected,
 }: Props) {
@@ -62,7 +64,13 @@ export default function PartnerConnectionScreen({
 
       try {
         const response = await fetch(
-          `${API_URL}/api/partners/requests/${userId}`
+          `${API_URL}/api/partners/requests/${userId}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
         );
 
         const result = await response.json();
@@ -93,7 +101,7 @@ export default function PartnerConnectionScreen({
     };
 
     fetchIncomingRequest();
-  }, [userId]);
+  }, [userId,token]);
 
   
   const handleContinue = async () => {
@@ -106,7 +114,13 @@ export default function PartnerConnectionScreen({
       const phoneNumber = `+91${phone}`;
 
       const response = await fetch(
-        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`
+        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const result = await response.json();
@@ -147,7 +161,13 @@ export default function PartnerConnectionScreen({
 
       // Find the partner using their registered mobile number
       const lookupResponse = await fetch(
-        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`
+        `${API_URL}/api/users/phone/${encodeURIComponent(phoneNumber)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const lookupResult = await lookupResponse.json();
@@ -163,19 +183,16 @@ export default function PartnerConnectionScreen({
       const receiverId = lookupResult.user.id;
 
       // Send the actual partner request
-      const requestResponse = await fetch(
-        `${API_URL}/api/partners/send`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            sender_id: userId,
-            receiver_id: receiverId,
-          }),
-        }
-      );
+      const requestResponse = await fetch(`${API_URL}/api/partners/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          receiver_id: receiverId,
+        }),
+      });
 
       const requestResult = await requestResponse.json();
 
@@ -212,19 +229,16 @@ export default function PartnerConnectionScreen({
     }
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/partners/accept`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            request_id: incomingRequestId,
-            receiver_id: userId,
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/api/partners/accept`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          request_id: incomingRequestId,
+        }),
+      });
 
       const result = await response.json();
 
@@ -270,10 +284,10 @@ export default function PartnerConnectionScreen({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             request_id: incomingRequestId,
-            receiver_id: userId,
           }),
         }
       );

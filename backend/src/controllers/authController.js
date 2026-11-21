@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
 const sendEmail = require('../services/emailService');
+const jwt = require('jsonwebtoken');
 
 const verifyDevelopmentOTP = async (req, res) => {
   try {
@@ -142,10 +143,17 @@ const loginWithPIN = async (req, res) => {
             },
         });
     }
+    
+    const token = jwt.sign(
+      { userId: user.id },
+      process.env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     return res.status(200).json({
       status: 'success',
       message: 'Login successful!',
+      token,
       user: {
         id: user.id,
         phone_number: user.phone_number,
@@ -365,9 +373,269 @@ const verifyEmailCode = async (req, res) => {
   }
 };
 
+
+const sendPINResetCode = async (req, res) => {
+  let resetCodeId;
+
+  try {
+    const { phone_number } = req.body;
+
+    if (!phone_number) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number is required.',
+      });
+    }
+
+    const userResult = await pool.query(
+      `SELECT id, email, email_verified
+       FROM users
+       WHERE phone_number = $1
+       AND is_active = TRUE`,
+      [phone_number.trim()]
+    );
+
+    // Use a generic response to avoid revealing account details.
+    const genericResponse = {
+      status: 'success',
+      message: 'If your account is eligible, a recovery code will be sent to your registered email.',
+    };
+
+    if (
+      userResult.rows.length === 0 ||
+      !userResult.rows[0].email_verified
+    ) {
+      return res.status(200).json(genericResponse);
+    }
+
+    const user = userResult.rows[0];
+
+    // Limit recovery email requests.
+    const recentResult = await pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM pin_reset_codes
+       WHERE user_id = $1
+       AND created_at > NOW() - INTERVAL '1 minute'`,
+      [user.id]
+    );
+
+    if (recentResult.rows[0].total > 0) {
+      return res.status(429).json({
+        status: 'error',
+        message: 'Please wait one minute before requesting another code.',
+      });
+    }
+
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = await bcrypt.hash(code, 10);
+
+    // Expire previous unused recovery codes.
+    await pool.query(
+      `UPDATE pin_reset_codes
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE user_id = $1
+       AND used_at IS NULL`,
+      [user.id]
+    );
+
+    const insertResult = await pool.query(
+      `INSERT INTO pin_reset_codes
+       (user_id, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')
+       RETURNING id`,
+      [user.id, codeHash]
+    );
+
+    resetCodeId = insertResult.rows[0].id;
+
+    await sendEmail({
+      to: user.email,
+      subject: 'LOVELOCK - PIN Recovery Code ❤️',
+      textContent:
+        `Your LOVELOCK PIN recovery code is ${code}. It expires in 10 minutes.`,
+      htmlContent: `
+        <div style="font-family: Arial, sans-serif; padding: 20px;">
+          <h2>LOVELOCK PIN Recovery ❤️</h2>
+          <p>Use this code to reset your LOVELOCK PIN:</p>
+          <h1 style="letter-spacing: 8px;">${code}</h1>
+          <p>This code expires in 10 minutes.</p>
+          <p>If you did not request this code, please ignore this email.</p>
+        </div>
+      `,
+    });
+
+    return res.status(200).json(genericResponse);
+
+  } catch (error) {
+    if (resetCodeId) {
+      await pool.query(
+        `UPDATE pin_reset_codes
+         SET used_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [resetCodeId]
+      ).catch(() => {});
+    }
+
+    console.error('PIN recovery email error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to send recovery email. Please try again.',
+    });
+  }
+};
+
+
+const resetPINWithCode = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { phone_number, code, new_pin } = req.body;
+
+    if (!phone_number || !code || !new_pin) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number, recovery code, and new PIN are required.',
+      });
+    }
+
+    if (!/^\d{6}$/.test(String(code))) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Recovery code must contain 6 digits.',
+      });
+    }
+
+    if (!/^\d{4}$/.test(String(new_pin))) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'New PIN must contain exactly 4 digits.',
+      });
+    }
+
+    await client.query('BEGIN');
+
+    const userResult = await client.query(
+      `SELECT id
+       FROM users
+       WHERE phone_number = $1
+       AND is_active = TRUE
+       AND email_verified = TRUE
+       FOR UPDATE`,
+      [phone_number.trim()]
+    );
+
+    if (userResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid or expired recovery request.',
+      });
+    }
+
+    const userId = userResult.rows[0].id;
+
+    const codeResult = await client.query(
+      `SELECT id, code_hash, attempts
+       FROM pin_reset_codes
+       WHERE user_id = $1
+       AND used_at IS NULL
+       AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (codeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        status: 'error',
+        message: 'Invalid or expired recovery code.',
+      });
+    }
+
+    const savedCode = codeResult.rows[0];
+
+    if (savedCode.attempts >= 5) {
+      await client.query(
+        `UPDATE pin_reset_codes
+         SET used_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [savedCode.id]
+      );
+      await client.query('COMMIT');
+
+      return res.status(429).json({
+        status: 'error',
+        message: 'Too many incorrect attempts. Request a new recovery code.',
+      });
+    }
+
+    const isMatch = await bcrypt.compare(
+      String(code),
+      savedCode.code_hash
+    );
+
+    if (!isMatch) {
+      await client.query(
+        `UPDATE pin_reset_codes
+         SET attempts = attempts + 1
+         WHERE id = $1`,
+        [savedCode.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.status(400).json({
+        status: 'error',
+        message: 'Incorrect recovery code.',
+      });
+    }
+
+    const newPinHash = await bcrypt.hash(String(new_pin), 12);
+
+    await client.query(
+      `UPDATE users
+       SET pin_hash = $1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2`,
+      [newPinHash, userId]
+    );
+
+    await client.query(
+      `UPDATE pin_reset_codes
+       SET used_at = CURRENT_TIMESTAMP
+       WHERE id = $1`,
+      [savedCode.id]
+    );
+
+    await client.query('COMMIT');
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Your LOVELOCK PIN has been reset successfully!',
+    });
+
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('PIN reset error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to reset PIN. Please try again.',
+    });
+  } finally {
+    client.release();
+  }
+};
+
+
 module.exports = {
   verifyDevelopmentOTP,
   loginWithPIN,
   sendEmailVerification,
   verifyEmailCode,
+  sendPINResetCode,
+  resetPINWithCode,
 };

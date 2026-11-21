@@ -145,6 +145,12 @@ const registerUser = async (req, res) => {
 
 
 const getUserProfile = async (req, res) => {
+  if (req.user.id !== req.params.id) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'You are not allowed to access this profile.',
+    });
+  }
   try {
     const { id } = req.params;
 
@@ -180,6 +186,12 @@ const getUserProfile = async (req, res) => {
 
 
 const updateUserProfile = async (req, res) => {
+  if (req.user.id !== req.params.id) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'You are not allowed to update this profile.',
+    });
+  }
   try {
     const { id } = req.params;
     const { full_name, profile_image } = req.body;

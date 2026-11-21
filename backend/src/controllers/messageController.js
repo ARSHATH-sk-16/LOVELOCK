@@ -3,18 +3,19 @@ const pool = require('../config/database');
 
 // Send a message
 const sendMessage = async (req, res) => {
+  const sender_id = req.user.id;
+
   const {
     relationship_id,
-    sender_id,
     message_type,
     message_text,
     media_url,
   } = req.body;
 
-  if (!relationship_id || !sender_id || !message_type) {
+  if (!relationship_id || !message_type) {
     return res.status(400).json({
       status: 'error',
-      message: 'Relationship ID, sender ID and message type are required',
+      message: 'Relationship ID and message type are required',
     });
   }
 
@@ -93,20 +94,14 @@ const sendMessage = async (req, res) => {
 // Get messages for a relationship
 const getMessages = async (req, res) => {
   const { relationship_id } = req.params;
-  const { user_id } = req.query;
+  const user_id = req.user.id;
+
   const limit = Math.min(
     Math.max(parseInt(req.query.limit, 10) || 20, 1),
     50
   );
 
   const before = req.query.before;
-
-  if (!user_id) {
-    return res.status(400).json({
-      status: 'error',
-      message: 'User ID is required',
-    });
-  }
 
   try {
     const relationship = await pool.query(
@@ -125,24 +120,24 @@ const getMessages = async (req, res) => {
       });
     }
 
-      const result = await pool.query(
-        `SELECT
-          id,
-          relationship_id,
-          sender_id,
-          message_type,
-          message_text,
-          media_url,
-          is_read,
-          sent_at,
-          read_at
-        FROM messages
-        WHERE relationship_id = $1
-          AND ($2::timestamptz IS NULL OR sent_at < $2)
-        ORDER BY sent_at DESC
-        LIMIT $3`,
-        [relationship_id, before || null, limit]
-      );
+    const result = await pool.query(
+      `SELECT
+        id,
+        relationship_id,
+        sender_id,
+        message_type,
+        message_text,
+        media_url,
+        is_read,
+        sent_at,
+        read_at
+       FROM messages
+       WHERE relationship_id = $1
+         AND ($2::timestamptz IS NULL OR sent_at < $2)
+       ORDER BY sent_at DESC
+       LIMIT $3`,
+      [relationship_id, before || null, limit]
+    );
 
     return res.status(200).json({
       status: 'success',
@@ -156,7 +151,6 @@ const getMessages = async (req, res) => {
             : null,
       },
     });
-    
   } catch (error) {
     console.error('Get messages error:', error.message);
 
@@ -167,20 +161,19 @@ const getMessages = async (req, res) => {
   }
 };
 
-
 // Mark received messages as read
 const markMessagesAsRead = async (req, res) => {
-  const { relationship_id, user_id } = req.body;
+  const { relationship_id } = req.body;
+  const user_id = req.user.id;
 
-  if (!relationship_id || !user_id) {
+  if (!relationship_id) {
     return res.status(400).json({
       status: 'error',
-      message: 'Relationship ID and user ID are required',
+      message: 'Relationship ID is required',
     });
   }
 
   try {
-    // Check that the user belongs to this active relationship
     const relationship = await pool.query(
       `SELECT id
        FROM relationships
@@ -197,7 +190,6 @@ const markMessagesAsRead = async (req, res) => {
       });
     }
 
-    // Mark only messages received from the other partner as read
     const result = await pool.query(
       `UPDATE messages
        SET is_read = TRUE,

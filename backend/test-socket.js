@@ -2,89 +2,103 @@
 const { io } = require('socket.io-client');
 
 const SERVER_URL = 'http://localhost:5000';
-const relationshipId = '7028fcf3-a392-4a5a-bbf8-36e16f6400f2';
 
-const partnerC = '0ef81c36-f03f-4da5-b336-21fde7fa564a';
-const partnerD = 'fda17b9b-ece7-45c7-a0dd-a2a0457c6815';
+// Fresh A-B test relationship
+const relationshipId = '3e47df96-6e97-442d-979d-8bf89005ce08';
 
-const socketC = io(SERVER_URL);
-const socketD = io(SERVER_URL);
+// Paste the fresh JWT tokens from Postman login responses.
+// Keep these tokens only in your local test file. Never share them.
+const tokenA = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJjMzA5MjE3Ni03MmNkLTRjMjQtYWY0Yi1kYWU5MDk5NjdmNzUiLCJpYXQiOjE3OTUyODcyODMsImV4cCI6MTc5NTg5MjA4M30.2gngkzYNG1aNRFK6I-MmMEthrRxv7rwIhqQWsPCRtvY';
+const tokenB = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI1YjZjNGNkZC1hNDM0LTQwMzQtYWM2Yy01YTJhYWI4MzMyZWUiLCJpYXQiOjE3OTUyODczOTgsImV4cCI6MTc5NTg5MjE5OH0.f8c0Y_WggZTlZrKTU_W-tufNJ4yzmfODhAieuFBN-Ps';
 
-let cJoined = false;
-let dJoined = false;
+const socketA = io(SERVER_URL, {
+  auth: { token: tokenA },
+});
+
+const socketB = io(SERVER_URL, {
+  auth: { token: tokenB },
+});
+
+let aJoined = false;
+let bJoined = false;
 let messageSent = false;
 
-async function joinChat(socket, userId) {
+function joinChat(socket, partnerName) {
   return new Promise((resolve, reject) => {
-    socket.emit('join_relationship', {
-      relationshipId,
-      userId,
-    }, (response) => {
-      if (response?.status === 'success') {
-        console.log('Joined chat:', userId);
-        resolve();
-      } else {
-        reject(new Error(response?.message || 'Join failed'));
+    socket.emit(
+      'join_relationship',
+      { relationshipId },
+      (response) => {
+        if (response?.status === 'success') {
+          console.log(`${partnerName} joined the chat`);
+          resolve();
+        } else {
+          reject(new Error(response?.message || 'Join failed'));
+        }
       }
-    });
+    );
   });
 }
 
-async function checkAndSend() {
-  if (!cJoined || !dJoined || messageSent) return;
+function checkAndSend() {
+  if (!aJoined || !bJoined || messageSent) return;
 
   messageSent = true;
 
-  socketC.emit('send_message', {
-    relationship_id: relationshipId,
-    sender_id: partnerC,
-    message_type: 'text',
-    message_text: 'Hello D! Instant messaging works! ❤️',
-  }, (response) => {
-    console.log('Send result:', response);
+  socketA.emit(
+    'send_message',
+    {
+      relationship_id: relationshipId,
+      message_type: 'text',
+      message_text: 'Hello B! Secure LOVELOCK messaging works! ❤️',
+    },
+    (response) => {
+      console.log('Send result:', response);
 
-    if (response?.status !== 'success') {
-      socketC.disconnect();
-      socketD.disconnect();
+      if (response?.status !== 'success') {
+        socketA.disconnect();
+        socketB.disconnect();
+      }
     }
-  });
+  );
 }
 
-socketC.on('connect', async () => {
-  console.log('Partner C connected');
+socketA.on('connect', async () => {
+  console.log('Account A authenticated and connected');
 
   try {
-    await joinChat(socketC, partnerC);
-    cJoined = true;
+    await joinChat(socketA, 'Account A');
+    aJoined = true;
     checkAndSend();
   } catch (error) {
-    console.error(error.message);
+    console.error('Account A join error:', error.message);
   }
 });
 
-socketD.on('connect', async () => {
-  console.log('Partner D connected');
+socketB.on('connect', async () => {
+  console.log('Account B authenticated and connected');
 
   try {
-    await joinChat(socketD, partnerD);
-    dJoined = true;
+    await joinChat(socketB, 'Account B');
+    bJoined = true;
     checkAndSend();
   } catch (error) {
-    console.error(error.message);
+    console.error('Account B join error:', error.message);
   }
 });
 
-socketD.on('receive_message', (message) => {
-  console.log('Partner D received:', message.message_text);
+socketB.on('receive_message', (message) => {
+  console.log('Account B received:', message.message_text);
+  console.log('Authenticated sender ID:', message.sender_id);
 
-  socketC.disconnect();
-  socketD.disconnect();
+  socketA.disconnect();
+  socketB.disconnect();
 });
 
-socketC.on('connect_error', (error) => {
-  console.error('Partner C connection error:', error.message);
+socketA.on('connect_error', (error) => {
+  console.error('Account A connection error:', error.message);
 });
 
-socketD.on('connect_error', (error) => {
-  console.error('Partner D connection error:', error.message);
+socketB.on('connect_error', (error) => {
+  console.error('Account B connection error:', error.message);
 });
