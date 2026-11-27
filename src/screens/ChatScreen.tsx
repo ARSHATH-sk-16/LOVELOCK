@@ -63,6 +63,7 @@ export default function ChatScreen({
   onBack,
 }: Props) {
   const socketRef = useRef<Socket | null>(socket);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     socketRef.current = socket;
@@ -105,10 +106,63 @@ export default function ChatScreen({
 
         return [...previous, incomingMessage];
       });
+
+      // Automatically mark newly received messages as read.
+      if (item.sender_id !== userId) {
+        socket.emit(
+          'messages_read',
+          { relationship_id: relationshipId },
+          (response: { status: string; message: string }) => {
+            if (response.status !== 'success') {
+              console.log('Unable to mark message as read:', response.message);
+            }
+          }
+        );
+      }
+
     };
 
-    // socket.on('partner_status', handlePartnerStatus); delet 
+    
     socket.on('receive_message', handleReceiveMessage);
+    const handleMessagesRead = (data: {
+      reader_id: string;
+      messages: { id: string; is_read: boolean }[];
+    }) => {
+      if (data.reader_id === userId) {
+        return;
+      }
+
+      const readMessageIds = new Set(
+        data.messages.map(item => item.id)
+      );
+
+      setMessages(previousMessages =>
+        previousMessages.map(item =>
+          readMessageIds.has(item.id)
+            ? { ...item, isRead: true }
+            : item
+        )
+      );
+    };
+
+    socket.on('messages_read', handleMessagesRead);
+
+    // Listen when the partner starts typing.
+    const handlePartnerTyping = (data: { userId: string }) => {
+    if (data.userId !== userId) {
+      setIsPartnerTyping(true);
+
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+
+      typingTimeoutRef.current = setTimeout(() => {
+        setIsPartnerTyping(false);
+      }, 1500);
+    }
+  };
+
+    socket.on('partner_typing', handlePartnerTyping);
 
     if (socket.connected) {
       socket.emit(
@@ -125,12 +179,19 @@ export default function ChatScreen({
     }
 
     return () => {
-      // socket.off('partner_status', handlePartnerStatus); delet 
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+
       socket.off('receive_message', handleReceiveMessage);
+      socket.off('messages_read', handleMessagesRead);
+      socket.off('partner_typing', handlePartnerTyping);
     };
   }, [socket, relationshipId, userId]);
 
   const [message, setMessage] = useState('');
+  const [isPartnerTyping, setIsPartnerTyping] = useState(false);
   const [selectedMedia, setSelectedMedia] =
     useState<MediaItem | null>(null);
 
@@ -146,17 +207,22 @@ export default function ChatScreen({
 
       const loadMessages = async () => {
         try {
-          // Mark received messages as read.
-          await fetch(`${API_URL}/api/messages/read`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              relationship_id: relationshipId,
-            }),
-          });
+          // Mark received messages as read and notify the sender.
+          if (socket) {
+            await new Promise<void>((resolve, reject) => {
+              socket.emit(
+                'messages_read',
+                { relationship_id: relationshipId },
+                (response: { status: string; message: string }) => {
+                  if (response.status === 'success') {
+                    resolve();
+                  } else {
+                    reject(new Error(response.message));
+                  }
+                }
+              );
+            });
+          }
 
           // Fetch saved messages.
           const response = await fetch(
@@ -508,8 +574,13 @@ export default function ChatScreen({
                   </Text>
 
                   {item.sent && (
-                    <Text style={styles.messageTick}>
-                      ✓✓
+                    <Text
+                      style={[
+                        styles.messageTick,
+                        item.isRead && styles.messageReadTick,
+                      ]}
+                    >
+                      {item.isRead ? '✓✓' : '✓'}
                     </Text>
                   )}
                 </View>
@@ -558,6 +629,18 @@ export default function ChatScreen({
         {/* MESSAGE INPUT */}
 
         <View style={styles.inputArea}>
+          {isPartnerTyping && (
+            <Text
+              style={{
+                color: Colors.lovePink,
+                fontSize: 12,
+                marginBottom: 6,
+                marginLeft: 12,
+              }}
+            >
+              Partner is typing...
+            </Text>
+          )}
           <View style={styles.inputContainer}>
             <Pressable
               style={styles.attachmentButton}
@@ -571,7 +654,14 @@ export default function ChatScreen({
               placeholder="Write something lovely..."
               placeholderTextColor={Colors.dreamPurple}
               value={message}
-              onChangeText={setMessage}
+              onChangeText={text => {
+                setMessage(text);
+                if (socket && relationshipId) {
+                  socket.emit('typing', {
+                    relationship_id: relationshipId,
+                  });
+                }
+              }}
               multiline
               maxLength={2000}
             />
@@ -814,6 +904,10 @@ const styles = StyleSheet.create({
     color: Colors.deepPurple,
     fontSize: 10,
     fontWeight: '900',
+  },
+
+  messageReadTick: {
+    color: '#4A90E2',
   },
 
   sharedImage: {

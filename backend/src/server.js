@@ -233,6 +233,82 @@ io.on('connection',async (socket) => {
     }
   });
 
+  socket.on('messages_read', async (data, callback) => {
+    try {
+      const { relationship_id } = data || {};
+
+      if (!relationship_id) {
+        return callback?.({
+          status: 'error',
+          message: 'Relationship ID is required',
+        });
+      }
+ 
+      const relationship = await pool.query(
+        `SELECT id
+        FROM relationships
+        WHERE id = $1
+          AND status = 'active'
+          AND (partner_one_id = $2 OR partner_two_id = $2)`,
+        [relationship_id, userId]
+      );
+
+      if (relationship.rows.length === 0) {
+        return callback?.({
+          status: 'error',
+          message: 'You are not part of this active relationship',
+        });
+      }
+
+      const result = await pool.query(
+        `UPDATE messages
+        SET is_read = TRUE,
+            read_at = CURRENT_TIMESTAMP
+        WHERE relationship_id = $1
+          AND sender_id != $2
+          AND is_read = FALSE
+        RETURNING id, is_read, read_at`,
+        [relationship_id, userId]
+      );
+
+      io.to(`relationship_${relationship_id}`).emit('messages_read', {
+        reader_id: userId,
+        messages: result.rows,
+      });
+
+      callback?.({
+        status: 'success',
+        message: 'Read receipts updated',
+      });
+    } catch (error) {
+      console.error('Messages read error:', error.message);
+
+      callback?.({
+        status: 'error',
+        message: 'Unable to update read receipts',
+      });
+    }
+  });
+
+  // Typing indicator
+  socket.on('typing', (data) => {
+    try {
+      const { relationship_id } = data || {};
+
+      if (!relationship_id) return;
+
+      const roomName = `relationship_${relationship_id}`;
+
+      if (!socket.rooms.has(roomName)) return;
+
+      socket.to(roomName).emit('partner_typing', {
+        userId,
+      });
+    } catch (error) {
+      console.error('Typing event error:', error.message);
+    }
+  });
+
   socket.on('disconnect', async () => {
     console.log('LOVELOCK user disconnected:', userId);
 
