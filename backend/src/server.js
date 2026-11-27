@@ -41,10 +41,54 @@ io.use((socket, next) => {
   }
 });
 
-io.on('connection', (socket) => {
+io.on('connection',async (socket) => {
   const userId = socket.data.userId;
 
   console.log('Authenticated LOVELOCK user connected:', userId);
+  
+  // Give each authenticated user a private Socket.IO room.
+  socket.join(`user_${userId}`);
+
+    // Notify the partner that this user is online.
+    // Find all active relationships belonging to this user.
+    const onlineResult = await pool.query(
+      `SELECT
+        id,
+        CASE
+          WHEN partner_one_id = $1 THEN partner_two_id
+          ELSE partner_one_id
+        END AS partner_id
+      FROM relationships
+      WHERE status = 'active'
+        AND (partner_one_id = $1 OR partner_two_id = $1)`,
+      [userId]
+    );
+
+    for (const relationship of onlineResult.rows) {
+      const roomName = `relationship_${relationship.id}`;
+
+      // Join this user's active relationship room.
+      socket.join(roomName);
+
+      // Check whether the partner already has an active connection.
+      const partnerSockets = await io.in(
+        `user_${relationship.partner_id}`
+      ).fetchSockets();
+
+      const partnerIsOnline = partnerSockets.length > 0;
+
+      // Tell this user the partner's current status.
+      socket.emit('partner_status', {
+        userId: relationship.partner_id,
+        status: partnerIsOnline ? 'online' : 'offline',
+      });
+
+      // Notify the partner that this user has connected.
+      socket.to(roomName).emit('partner_status', {
+        userId,
+        status: 'online',
+      });
+    }
 
   // Join only a relationship that belongs to the authenticated user.
   socket.on('join_relationship', async ({ relationshipId } = {}, callback) => {
@@ -189,9 +233,42 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', async () => {
     console.log('LOVELOCK user disconnected:', userId);
+
+    try {
+      // Check whether this account still has another active connection.
+      const remainingSockets = await io
+        .in(`user_${userId}`)
+        .fetchSockets();
+
+      // Do not mark the user offline if another device is connected.
+      if (remainingSockets.length > 0) {
+        return;
+      }
+
+      const offlineResult = await pool.query(
+        `SELECT id
+        FROM relationships
+        WHERE status = 'active'
+          AND (partner_one_id = $1 OR partner_two_id = $1)`,
+        [userId]
+      );
+
+      offlineResult.rows.forEach((relationship) => {
+        socket.to(`relationship_${relationship.id}`).emit(
+          'partner_status',
+          {
+            userId,
+            status: 'offline',
+          }
+        );
+      });
+    } catch (error) {
+      console.error('Partner offline status error:', error.message);
+    }
   });
+
 });
 
 // REST API setup

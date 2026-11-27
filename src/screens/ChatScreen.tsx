@@ -17,7 +17,7 @@ import AppIcon from '../components/AppIcon';
 
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { Colors } from '../theme/colors';
 
 const API_URL =
@@ -47,6 +47,8 @@ type Props = {
   userId: string;
   token: string;
   relationshipId: string;
+  socket: Socket | null;
+  isPartnerOnline: boolean;
   onBack: () => void;
 };
 
@@ -56,31 +58,29 @@ export default function ChatScreen({
   userId,
   token,
   relationshipId,
+  socket,
+  isPartnerOnline,
   onBack,
 }: Props) {
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<Socket | null>(socket);
 
   useEffect(() => {
-    if (!token || !relationshipId) return;
-
-    loadMessages();
-  }, [userId, relationshipId, token]);
-
-  useEffect(() => {
-    if (!token) return;
-    console.log('LOVELOCK chat authentication:', {
-      hasToken: !!token,
-      relationshipId,
-    });
-    const socket = io(API_URL, {
-      auth: {
-        token: token,
-      },
-    });
-
     socketRef.current = socket;
 
-    socket.on('receive_message', (item) => {
+    if (!socket || !relationshipId) {
+      return;
+    }
+
+    const handlePartnerStatus = (data: {
+      userId: string;
+      status: 'online' | 'offline';
+      }) => {
+      if (data.userId !== userId) {
+        // setIsPartnerOnline(data.status === 'online');
+      }
+    };
+
+    const handleReceiveMessage = (item: any) => {
       const incomingMessage: Message = {
         id: item.id,
         text: item.message_text || '',
@@ -99,27 +99,22 @@ export default function ChatScreen({
       };
 
       setMessages(previous => {
-        // Avoid adding the same message twice
         if (previous.some(message => message.id === incomingMessage.id)) {
           return previous;
         }
 
         return [...previous, incomingMessage];
       });
-    });
+    };
 
-    socket.on('connect', () => {
-      console.log('LOVELOCK chat connected:', socket.id);
+    // socket.on('partner_status', handlePartnerStatus); delet 
+    socket.on('receive_message', handleReceiveMessage);
 
+    if (socket.connected) {
       socket.emit(
         'join_relationship',
-        {
-          relationshipId,
-        },
-        (response: {
-          status: string;
-          message: string;
-        }) => {
+        { relationshipId },
+        (response: { status: string; message: string }) => {
           if (response.status === 'success') {
             console.log('LOVELOCK private chat joined successfully ❤️');
           } else {
@@ -127,77 +122,86 @@ export default function ChatScreen({
           }
         }
       );
-    });
-
-    socket.on('connect_error', (error) => {
-      console.log('LOVELOCK chat connection error:', error.message);
-    });
+    }
 
     return () => {
-      socket.disconnect();
-      socketRef.current = null;
+      // socket.off('partner_status', handlePartnerStatus); delet 
+      socket.off('receive_message', handleReceiveMessage);
     };
-  }, [token, relationshipId]);
+  }, [socket, relationshipId, userId]);
 
   const [message, setMessage] = useState('');
   const [selectedMedia, setSelectedMedia] =
     useState<MediaItem | null>(null);
 
   const [messages, setMessages] = useState<Message[]>([]);
+  // const [isPartnerOnline, setIsPartnerOnline] = useState(false);
 
-  const loadMessages = async () => {
-    try {
-      // Mark received messages as read
-      await fetch(`${API_URL}/api/messages/read`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          relationship_id: relationshipId,
-        }),
-      });
-
-      const response = await fetch(
-        `${API_URL}/api/messages/${relationshipId}?limit=20`,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Unable to load messages');
+  
+    // Load saved messages whenever the chat opens.
+    useEffect(() => {
+      if (!token || !relationshipId) {
+        return;
       }
 
-      const loadedMessages: Message[] = result.messages.map((item: any) => ({
-        id: item.id,
-        text: item.message_text || '',
-        time: new Date(item.sent_at).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        sent: item.sender_id === userId,
-        isRead: item.is_read,
-        media: item.media_url
-          ? {
-              uri: item.media_url,
-              type: item.message_type,
-            }
-          : undefined,
-      }));
+      const loadMessages = async () => {
+        try {
+          // Mark received messages as read.
+          await fetch(`${API_URL}/api/messages/read`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              relationship_id: relationshipId,
+            }),
+          });
 
-      setMessages(loadedMessages);
-    } catch (error) {
-      console.error('LOVELOCK message loading error:', error);
-      Alert.alert('LOVELOCK', 'Unable to load your conversation.');
-    }
-  };
+          // Fetch saved messages.
+          const response = await fetch(
+            `${API_URL}/api/messages/${relationshipId}?limit=20`,
+            {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.message || 'Unable to load messages');
+          }
+
+          const loadedMessages: Message[] = result.messages.map((item: any) => ({
+            id: item.id,
+            text: item.message_text || '',
+            time: new Date(item.sent_at).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            sent: item.sender_id === userId,
+            isRead: item.is_read,
+            media: item.media_url
+              ? {
+                  uri: item.media_url,
+                  type: item.message_type,
+                }
+              : undefined,
+          }));
+
+          setMessages(loadedMessages);
+        } catch (error) {
+          console.error('LOVELOCK message loading error:', error);
+          Alert.alert('LOVELOCK', 'Unable to load your conversation.');
+        }
+      };
+
+      loadMessages();
+    }, [token, relationshipId, userId]);
+
 
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
@@ -398,9 +402,18 @@ export default function ChatScreen({
             </Text>
 
             <View style={styles.statusRow}>
-              <View style={styles.statusDot} />
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor: isPartnerOnline
+                      ? '#F078AC'
+                      : '#484478',
+                  },
+                ]}
+              />
               <Text style={styles.statusText}>
-                YOUR PRIVATE SPACE
+                {isPartnerOnline ? 'PARTNER ONLINE' : 'PARTNER OFFLINE'}
               </Text>
             </View>
           </View>

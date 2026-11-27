@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
+import { io, type Socket } from 'socket.io-client';
 import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import ConnectedCoupleScreen from './src/screens/ConnectedCoupleScreen';
@@ -47,7 +48,9 @@ export default function App() {
   const [partnerName, setPartnerName] = useState('');
   const [userId, setUserId] = useState('');
   const [authToken, setAuthToken] = useState('');
+  const [appSocket, setAppSocket] = useState<Socket | null>(null);
   const [relationshipId, setRelationshipId] = useState('');
+  const [isPartnerOnline, setIsPartnerOnline] = useState(false);
   const [userEmail, setUserEmail] = useState('');
   const [emailVerifying, setEmailVerifying] = useState(false);
   const [emailResending, setEmailResending] = useState(false);
@@ -108,6 +111,59 @@ export default function App() {
 
       restoreSession();
     }, []);
+
+      // Keep LOVELOCK online while the app is open.
+      useEffect(() => {
+        if (!authToken || !userId) {
+          setAppSocket(null);
+          return;
+        }
+
+        const socket = io(API_URL, {
+          auth: {
+            token: authToken,
+          },
+        });
+
+        socket.on(
+          'partner_status',
+          (data: { userId: string; status: 'online' | 'offline' }) => {
+            if (data.userId !== userId) {
+              console.log('LOVELOCK partner status received:', data.status);
+              setIsPartnerOnline(data.status === 'online');
+            }
+          }
+        );
+
+        setAppSocket(socket);
+
+        socket.on('connect', () => {
+          console.log('LOVELOCK app presence connected:', socket.id);
+
+          if (relationshipId) {
+            socket.emit(
+              'join_relationship',
+              { relationshipId },
+              (response: { status: string; message: string }) => {
+                if (response.status === 'success') {
+                  console.log('LOVELOCK relationship room joined ❤️');
+                } else {
+                  console.log('Unable to join relationship:', response.message);
+                }
+              }
+            );
+          }
+        });
+
+        socket.on('connect_error', (error) => {
+          console.error('LOVELOCK app presence error:', error.message);
+        });
+
+        return () => {
+          socket.disconnect();
+          setAppSocket(null);
+        };
+      }, [authToken, userId, relationshipId]);
 
     if (isRestoringSession) {
       return null;
@@ -230,7 +286,7 @@ export default function App() {
 
               const relationshipResult =
                 await relationshipResponse.json();
-
+ 
                 console.log('LOVELOCK relationship lookup:', {
                   status: relationshipResponse.status,
                   result: relationshipResult,
@@ -598,6 +654,8 @@ export default function App() {
         userId={userId}
         token={authToken}
         relationshipId={relationshipId}
+        socket={appSocket}
+        isPartnerOnline={isPartnerOnline}
         onBack={() => setScreen('complete')}
       />
     );
@@ -631,6 +689,7 @@ export default function App() {
             setUserName('');
             setPartnerName('');
             setUserId('');
+            setAuthToken('');
             setRelationshipId('');
             setRelationshipStartDate(null);
 
