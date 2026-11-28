@@ -12,6 +12,7 @@ const userRoutes = require('./routes/userRoutes');
 const partnerRoutes = require('./routes/partnerRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const authRoutes = require('./routes/authRoutes');
+const breakupRoutes = require('./routes/breakupRoutes');
 const authenticateToken = require('./middleware/authMiddleware');
 
 const app = express();
@@ -355,6 +356,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/partners', partnerRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/breakups', breakupRoutes);
 
 app.get('/', (req, res) => {
   res.json({
@@ -394,6 +396,61 @@ app.get('/api/auth-test', authenticateToken, (req, res) => {
     userId: req.user.id,
   });
 });
+
+
+// Automatically complete expired breakup countdowns.
+const expireBreakups = async () => {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    // Lock relationships first to match the controller's lock order.
+    const expired = await client.query(
+      `SELECT r.id AS relationship_id,
+              b.id AS breakup_id
+       FROM relationships r
+       JOIN breakup_requests b
+         ON b.relationship_id = r.id
+       WHERE r.status = 'active'
+         AND b.status = 'pending'
+         AND b.scheduled_end_at <= CURRENT_TIMESTAMP
+       FOR UPDATE OF r SKIP LOCKED`
+    );
+
+    for (const item of expired.rows) {
+      await client.query(
+        `UPDATE breakup_requests
+         SET status = 'completed',
+             completed_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+           AND status = 'pending'`,
+        [item.breakup_id]
+      );
+
+      await client.query(
+        `UPDATE relationships
+         SET status = 'ended',
+             ended_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+           AND status = 'active'`,
+        [item.relationship_id]
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Automatic breakup expiry error:', error.message);
+  } finally {
+    client.release();
+  }
+};
+
+// Check immediately and then every 30 seconds.
+expireBreakups();
+
+setInterval(expireBreakups, 30 * 1000);
 
 const PORT = process.env.PORT || 5000;
 

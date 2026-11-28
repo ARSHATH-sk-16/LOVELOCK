@@ -1,5 +1,11 @@
 
 import React, { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+
+const API_URL =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:5000'
+    : 'http://localhost:5000';
 import AppIcon from '../components/AppIcon';
 import {
   View,
@@ -17,6 +23,9 @@ import { Colors } from '../theme/colors';
 type Props = {
   userName: string;
   partnerName: string;
+  userId: string;
+  relationshipId: string;
+  token: string;
   onBack: () => void;
 };
 
@@ -25,6 +34,8 @@ const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 export default function BreakupManagementScreen({
   userName,
   partnerName,
+  relationshipId,
+  token,
   onBack,
 }: Props) {
   const [now, setNow] = useState(Date.now());
@@ -54,6 +65,44 @@ export default function BreakupManagementScreen({
 
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const loadBreakupStatus = async () => {
+      if (!relationshipId || !token) return;
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/breakups/${relationshipId}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          Alert.alert(
+            'Unable to load breakup status',
+            result.message || 'Please try again.'
+          );
+          return;
+        }
+
+        console.log('LOVELOCK breakup status:', result);
+      } catch (error) {
+        console.error('Breakup status loading error:', error);
+        Alert.alert(
+          'Connection error',
+          'Unable to connect to the LOVELOCK server.'
+        );
+      }
+    };
+
+    loadBreakupStatus();
+  }, [relationshipId, token]);
 
   const breakupActive = deadline !== null;
   const remaining = deadline
@@ -95,12 +144,53 @@ export default function BreakupManagementScreen({
         },
         {
           text: 'Start countdown',
-          onPress: () => {
-            setDeadline(Date.now() + FOURTEEN_DAYS);
-            setInitiatedBy('you');
-            setYouConfirmed(true);
-            setPartnerConfirmed(false);
-            setRelationshipRestored(false);
+          onPress: async () => {
+            try {
+              const response = await fetch(
+                `${API_URL}/api/breakups/initiate`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    relationship_id: relationshipId,
+                  }),
+                }
+              );
+
+              const result = await response.json();
+
+              if (!response.ok) {
+                Alert.alert(
+                  'Unable to start breakup',
+                  result.message || 'Please try again.'
+                );
+                return;
+              }
+
+              const scheduledEnd = new Date(
+                result.breakup.scheduled_end_at
+              ).getTime();
+
+              setDeadline(scheduledEnd);
+              setInitiatedBy('you');
+              setYouConfirmed(true);
+              setPartnerConfirmed(false);
+              setRelationshipRestored(false);
+
+              Alert.alert(
+                'Countdown started',
+                'Your 14-day reconsideration period has started.'
+              );
+            } catch (error) {
+              console.error('Initiate breakup error:', error);
+              Alert.alert(
+                'Connection error',
+                'Unable to connect to the LOVELOCK server.'
+              );
+            }
           },
         },
       ]
@@ -120,15 +210,58 @@ export default function BreakupManagementScreen({
   };
 
   // SECOND PARTNER CONFIRMS BREAKUP
+  const confirmBreakup = async () => {
+    if (!deadline || youConfirmed) return;
 
-  const confirmBreakup = () => {
-    if (!deadline || partnerConfirmed && youConfirmed) return;
+    if (!relationshipId || !token) {
+      Alert.alert('Error', 'Relationship or login information is missing.');
+      return;
+    }
 
-    const newRemaining = Math.max(0, deadline - Date.now());
+    try {
+      const response = await fetch(
+        `${API_URL}/api/breakups/confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            relationship_id: relationshipId,
+          }),
+        }
+      );
 
-    setDeadline(Date.now() + newRemaining / 2);
-    setYouConfirmed(true);
-    setPartnerConfirmed(true);
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'Unable to confirm breakup',
+          result.message || 'Please try again.'
+        );
+        return;
+      }
+
+      const newDeadline = new Date(
+        result.breakup.scheduled_end_at
+      ).getTime();
+
+      setDeadline(newDeadline);
+      setYouConfirmed(true);
+
+      Alert.alert(
+        'Confirmation recorded',
+        'Your breakup confirmation has been recorded.'
+      );
+    } catch (error) {
+      console.error('Confirm breakup error:', error);
+
+      Alert.alert(
+        'Connection error',
+        'Unable to connect to the LOVELOCK server.'
+      );
+    }
   };
 
   // RECONCILIATION

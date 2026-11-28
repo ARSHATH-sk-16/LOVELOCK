@@ -668,6 +668,9 @@ export default function App() {
       <BreakupManagementScreen
         userName={userName}
         partnerName={partnerName}
+        userId={userId}
+        relationshipId={relationshipId}
+        token={authToken}
         onBack={() => setScreen('complete')}
       />
     );
