@@ -528,19 +528,6 @@ export default function PartnerConnectionScreen({
           BACK TO HOME
         </Text>
       </Pressable>
-
-      <Text style={styles.demoLabel}>
-        FRONTEND PREVIEW CONTROLS
-      </Text>
-
-      <Pressable
-        onPress={() => setConnectionState('incoming')}
-        style={styles.demoButton}
-      >
-        <Text style={styles.demoButtonText}>
-          Preview recipient's request screen
-        </Text>
-      </Pressable>
     </View>
   );
 
@@ -1016,28 +1003,6 @@ const styles = StyleSheet.create({
     color: Colors.lovePink,
     fontSize: 26,
     fontWeight: '900',
-    textAlign: 'center',
-  },
-
-  demoLabel: {
-    color: Colors.dreamPurple,
-    fontSize: 9,
-    textAlign: 'center',
-    marginTop: 25,
-    letterSpacing: 1,
-  },
-
-  demoButton: {
-    borderWidth: 1,
-    borderColor: Colors.rockstarBlue,
-    borderRadius: 12,
-    padding: 13,
-    marginTop: 10,
-  },
-
-  demoButtonText: {
-    color: Colors.softRose,
-    fontSize: 11,
     textAlign: 'center',
   },
 

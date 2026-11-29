@@ -354,11 +354,18 @@ const verifyEmailCode = async (req, res) => {
 
     await client.query('COMMIT');
 
-    return res.status(200).json({
-      status: 'success',
-      verified: true,
-      message: 'Your email has been verified successfully!',
-    });
+      const token = jwt.sign(
+        { userId: user_id },
+        process.env.JWT_SECRET,
+        { expiresIn: '7d' }
+      );
+
+      return res.status(200).json({
+        status: 'success',
+        verified: true,
+        token,
+        message: 'Your email has been verified successfully!',
+      });
 
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

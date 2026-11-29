@@ -1,21 +1,15 @@
 
-import React, { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Alert, Platform, Pressable,
+  ScrollView, StatusBar, StyleSheet, Text, View
+} from 'react-native';
+import AppIcon from '../components/AppIcon';
 
 const API_URL =
   Platform.OS === 'android'
     ? 'http://10.0.2.2:5000'
     : 'http://localhost:5000';
-import AppIcon from '../components/AppIcon';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  StatusBar,
-  Alert,
-} from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
@@ -34,6 +28,7 @@ const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
 export default function BreakupManagementScreen({
   userName,
   partnerName,
+  userId,
   relationshipId,
   token,
   onBack,
@@ -92,6 +87,67 @@ export default function BreakupManagementScreen({
         }
 
         console.log('LOVELOCK breakup status:', result);
+
+        const breakup = result.breakup;
+
+        if (!breakup || breakup.status !== 'pending') {
+          setDeadline(null);
+          setInitiatedBy(null);
+          setYouConfirmed(false);
+          setPartnerConfirmed(false);
+          setYouReconcile(false);
+          setPartnerReconcile(false);
+          setYouCancel(false);
+          setPartnerCancel(false);
+          return;
+        }
+
+        const isPartnerOne = result.current_user_is_partner_one;
+
+        setDeadline(
+          new Date(breakup.scheduled_end_at).getTime()
+        );
+
+        setInitiatedBy(
+          breakup.initiated_by === userId ? 'you' : 'partner'
+        );
+
+        setYouConfirmed(
+          isPartnerOne
+            ? breakup.partner_one_confirmed
+            : breakup.partner_two_confirmed
+        );
+
+        setPartnerConfirmed(
+          isPartnerOne
+            ? breakup.partner_two_confirmed
+            : breakup.partner_one_confirmed
+        );
+
+        setYouReconcile(
+          isPartnerOne
+            ? breakup.partner_one_reconcile
+            : breakup.partner_two_reconcile
+        );
+
+        setPartnerReconcile(
+          isPartnerOne
+            ? breakup.partner_two_reconcile
+            : breakup.partner_one_reconcile
+        );
+
+        setYouCancel(
+          isPartnerOne
+            ? breakup.partner_one_cancel
+            : breakup.partner_two_cancel
+        );
+
+        setPartnerCancel(
+          isPartnerOne
+            ? breakup.partner_two_cancel
+            : breakup.partner_one_cancel
+        );
+
       } catch (error) {
         console.error('Breakup status loading error:', error);
         Alert.alert(
@@ -102,7 +158,7 @@ export default function BreakupManagementScreen({
     };
 
     loadBreakupStatus();
-  }, [relationshipId, token]);
+  }, [relationshipId, token,userId]);
 
   const breakupActive = deadline !== null;
   const remaining = deadline
@@ -197,18 +253,6 @@ export default function BreakupManagementScreen({
     );
   };
 
-  // PARTNER B STARTS BREAKUP (FRONTEND PREVIEW)
-
-  const partnerInitiates = () => {
-    if (breakupActive) return;
-
-    setDeadline(Date.now() + FOURTEEN_DAYS);
-    setInitiatedBy('partner');
-    setYouConfirmed(false);
-    setPartnerConfirmed(true);
-    setRelationshipRestored(false);
-  };
-
   // SECOND PARTNER CONFIRMS BREAKUP
   const confirmBreakup = async () => {
     if (!deadline || youConfirmed) return;
@@ -266,37 +310,129 @@ export default function BreakupManagementScreen({
 
   // RECONCILIATION
 
-  const reconcile = () => {
-    setYouReconcile(true);
+  const reconcile = async () => {
+    if (youReconcile || !breakupActive) return;
 
-    if (partnerReconcile) {
-      resetBreakup();
+    if (!relationshipId || !token) {
+      Alert.alert(
+        'Error',
+        'Relationship or login information is missing.'
+      );
+      return;
     }
-  };
 
-  const partnerRequestsReconciliation = () => {
-    setPartnerReconcile(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/api/breakups/reconcile`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            relationship_id: relationshipId,
+          }),
+        }
+      );
 
-    if (youReconcile) {
-      resetBreakup();
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'Unable to reconcile',
+          result.message || 'Please try again.'
+        );
+        return;
+      }
+
+      if (result.breakup?.status === 'reconciled') {
+        resetBreakup();
+
+        Alert.alert(
+          'Relationship restored',
+          'Both partners agreed to reconcile. Your relationship continues!'
+        );
+        return;
+      }
+
+      setYouReconcile(true);
+
+      Alert.alert(
+        'Decision recorded',
+        'Your reconciliation decision has been saved. Waiting for your partner.'
+      );
+    } catch (error) {
+      console.error('Reconciliation error:', error);
+
+      Alert.alert(
+        'Connection error',
+        'Unable to connect to the LOVELOCK server.'
+      );
     }
   };
 
   // MUTUAL CANCELLATION
 
-  const agreeToCancel = () => {
-    setYouCancel(true);
+  const agreeToCancel = async () => {24
+    if (youCancel || !breakupActive) return;
 
-    if (partnerCancel) {
-      resetBreakup();
+    if (!relationshipId || !token) {
+      Alert.alert(
+        'Error',
+        'Relationship or login information is missing.'
+      );
+      return;
     }
-  };
 
-  const partnerAgreesToCancel = () => {
-    setPartnerCancel(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/api/breakups/cancel`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            relationship_id: relationshipId,
+          }),
+        }
+      );
 
-    if (youCancel) {
-      resetBreakup();
+      const result = await response.json();
+
+      if (!response.ok) {
+        Alert.alert(
+          'Unable to cancel breakup',
+          result.message || 'Please try again.'
+        );
+        return;
+      }
+
+      if (result.breakup?.status === 'cancelled') {
+        resetBreakup();
+
+        Alert.alert(
+          'Breakup cancelled',
+          'Both partners agreed to cancel the breakup process. Your relationship continues!'
+        );
+        return;
+      }
+
+      setYouCancel(true);
+
+      Alert.alert(
+        'Agreement recorded',
+        'Your cancellation decision has been saved. Waiting for your partner.'
+      );
+    } catch (error) {
+      console.error('Mutual cancellation error:', error);
+
+      Alert.alert(
+        'Connection error',
+        'Unable to connect to the LOVELOCK server.'
+      );
     }
   };
 
@@ -559,9 +695,11 @@ export default function BreakupManagementScreen({
             </Pressable>
           </View>
         )}
+      
+      {/* This  will be use in version 2 */}
 
         {/* MUTUAL CANCELLATION */}
-
+{/*
         {breakupActive && !breakupCompleted && (
           <View style={styles.cancelCard}>
             <Text style={styles.cardTitle}>
@@ -604,67 +742,7 @@ export default function BreakupManagementScreen({
             </Pressable>
           </View>
         )}
-
-        {/* FRONTEND DEMO CONTROLS */}
-
-        <View style={styles.demoCard}>
-          <Text style={styles.demoTitle}>
-            FRONTEND PREVIEW CONTROLS
-          </Text>
-
-          <Text style={styles.demoDescription}>
-            These controls simulate your partner's actions
-            on this device. They are not real partner approvals.
-          </Text>
-
-          {!breakupActive && (
-            <Pressable
-              style={styles.demoButton}
-              onPress={partnerInitiates}
-            >
-              <Text style={styles.demoButtonText}>
-                Preview partner initiating breakup
-              </Text>
-            </Pressable>
-          )}
-
-          {breakupActive && !breakupCompleted && (
-            <>
-              {!partnerConfirmed && (
-                <Pressable
-                  style={styles.demoButton}
-                  onPress={confirmBreakup}
-                >
-                  <Text style={styles.demoButtonText}>
-                    Preview partner confirming breakup
-                  </Text>
-                </Pressable>
-              )}
-
-              {!partnerReconcile && (
-                <Pressable
-                  style={styles.demoButton}
-                  onPress={partnerRequestsReconciliation}
-                >
-                  <Text style={styles.demoButtonText}>
-                    Preview partner requesting reconciliation
-                  </Text>
-                </Pressable>
-              )}
-
-              {!partnerCancel && (
-                <Pressable
-                  style={styles.demoButton}
-                  onPress={partnerAgreesToCancel}
-                >
-                  <Text style={styles.demoButtonText}>
-                    Preview partner agreeing to cancel
-                  </Text>
-                </Pressable>
-              )}
-            </>
-          )}
-        </View>
+        */}
 
         <Text style={styles.footer}>
           TWO HEARTS · ONE PRIVATE WORLD

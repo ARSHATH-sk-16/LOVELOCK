@@ -94,6 +94,8 @@ const getBreakupStatus = async (req, res) => {
     return res.json({
       status: 'success',
       relationship_status: relationship.status,
+      current_user_is_partner_one:
+        relationship.partner_one_id === req.user.id,
       breakup,
     });
   } catch (error) {
@@ -264,15 +266,15 @@ const confirmBreakup = async (req, res) => {
     ? breakup.partner_two_confirmed
     : breakup.partner_one_confirmed;
 
-    const newDeadline = otherPartnerAlreadyConfirmed
-    ? breakup.scheduled_end_at
-    : new Date(
+  const newDeadline = otherPartnerAlreadyConfirmed
+    ? new Date(
         Date.now() +
         Math.max(
-            0,
-            new Date(breakup.scheduled_end_at).getTime() - Date.now()
+          0,
+          new Date(breakup.scheduled_end_at).getTime() - Date.now()
         ) / 2
-        );
+      )
+    : breakup.scheduled_end_at;
 
     const updated = await client.query(
       `UPDATE breakup_requests

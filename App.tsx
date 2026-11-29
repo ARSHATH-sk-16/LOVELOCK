@@ -312,7 +312,7 @@ export default function App() {
                 setRelationshipId(restoredRelationshipId);
                 setRelationshipStartDate(restoredStartDate);
               }
-
+              setAuthToken(result.token);
               await saveSession({
                 phone,
                 userId: loggedInUser.id,
