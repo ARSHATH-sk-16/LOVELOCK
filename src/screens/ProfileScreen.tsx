@@ -3,6 +3,7 @@ import { useState } from 'react';
 import AppIcon from '../components/AppIcon';
 import {
     Alert,
+    Platform,
     Pressable,
     ScrollView,
     StatusBar,
@@ -53,6 +54,18 @@ export default function ProfileScreen({
   };
 
   const confirmLogout = () => {
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm(
+        'Are you sure you want to log out of LOVELOCK?'
+      );
+
+      if (confirmed) {
+        onLogout();
+      }
+
+      return;
+    }
+
     Alert.alert(
       'Logout',
       'Are you sure you want to log out of LOVELOCK?',
@@ -68,9 +81,26 @@ export default function ProfileScreen({
   };
 
   const confirmDelete = () => {
+    const message =
+      'Account deletion will permanently remove your account and associated data once connected to the backend. This frontend preview does not delete anything.';
+
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm(
+        `Delete account?\n\n${message}`
+      );
+
+      if (confirmed) {
+        window.alert(
+          'Backend required\n\nAccount deletion will be implemented with secure server-side confirmation.'
+        );
+      }
+
+      return;
+    }
+
     Alert.alert(
       'Delete account?',
-      'Account deletion will permanently remove your account and associated data once connected to the backend. This frontend preview does not delete anything.',
+      message,
       [
         { text: 'Keep account', style: 'cancel' },
         {
@@ -364,12 +394,18 @@ export default function ProfileScreen({
             icon="privacy"
             title="Security"
             subtitle="Account and login security"
-            onPress={() =>
-              Alert.alert(
-                'Account security',
-                'Mobile OTP and active-session management will be connected later.'
-              )
-            }
+            onPress={() => {
+              if (Platform.OS === 'web') {
+                window.alert(
+                  'Mobile OTP and active-session management will be connected later.'
+                );
+              } else {
+                Alert.alert(
+                  'Account security',
+                  'Mobile OTP and active-session management will be connected later.'
+                );
+              }
+            }}
           />
         </View>
 
@@ -660,6 +696,7 @@ const styles = StyleSheet.create({
   flexDirection: 'row',
   alignItems: 'center',
   justifyContent: 'space-between',
+  paddingVertical: 12,
 },
 
   footer: {

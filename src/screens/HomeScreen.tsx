@@ -77,9 +77,16 @@ export default function HomeScreen({
         {/* GREETING */}
 
         <View style={styles.greeting}>
-          <Text style={styles.hello}>
-            Hello, {userName} ♡
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={styles.hello}>
+              Hello, {userName}
+            </Text>
+            <AppIcon
+              name="heart"
+              size={23}
+              color={Colors.lovePink}
+            />
+          </View>
 
           <Text style={styles.greetingSubtitle}>
             Every love story deserves a beautiful space.
@@ -105,11 +112,19 @@ export default function HomeScreen({
                 : 'A WORLD FOR TWO'}
             </Text>
 
-            <Text style={styles.cardSymbol}>♡</Text>
+            <AppIcon
+              name="heart"
+              size={25}
+              color={Colors.softRose}
+            />
           </View>
 
           <View style={styles.heartContainer}>
-            <Text style={styles.bigHeart}>♡</Text>
+            <AppIcon
+              name="heart"
+              size={82}
+              color={Colors.softRose}
+            />
           </View>
 
           {isConnected ? (
@@ -150,18 +165,32 @@ export default function HomeScreen({
               style={styles.primaryButton}
               onPress={onOpenChat}
             >
-              <Text style={styles.primaryButtonText}>
-                OPEN YOUR CHAT  →
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.primaryButtonText}>
+                  OPEN YOUR CHAT
+                </Text>
+                <AppIcon
+                  name="chevronRight"
+                  size={18}
+                  color={Colors.midnightBlack}
+                />
+              </View>
             </Pressable>
           ) : (
             <Pressable
               style={styles.primaryButton}
               onPress={onConnectPartner}
             >
-              <Text style={styles.primaryButtonText}>
-                CONNECT YOUR PARTNER  →
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.primaryButtonText}>
+                  CONNECT YOUR PARTNER
+                </Text>
+                <AppIcon
+                  name="chevronRight"
+                  size={18}
+                  color={Colors.midnightBlack}
+                />
+              </View>
             </Pressable>
           )}
         </LinearGradient>

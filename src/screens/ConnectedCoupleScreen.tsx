@@ -127,9 +127,16 @@ export default function ConnectedCoupleScreen({
           <Text style={styles.greetingTitle}>
             Your love story,
           </Text>
-          <Text style={styles.greetingHighlight}>
-            together. ♡
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={styles.greetingHighlight}>
+              together.
+            </Text>
+            <AppIcon
+              name="heart"
+              size={25}
+              color={Colors.lovePink}
+            />
+          </View>
           <Text style={styles.subtitle}>
             A special place that belongs to both of you.
           </Text>
@@ -291,13 +298,21 @@ export default function ConnectedCoupleScreen({
           style={styles.breakupButton}
           onPress={onOpenBreakup}
         >
-          <Text style={styles.breakupTitle}>
-            RELATIONSHIP MANAGEMENT
-          </Text>
-          <Text style={styles.breakupDescription}>
-            View relationship and breakup options
-          </Text>
-          <AppIcon name="chevronRight" size={23} color={Colors.lovePink} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.breakupTitle}>
+              RELATIONSHIP MANAGEMENT
+            </Text>
+
+            <Text style={styles.breakupDescription}>
+              View relationship and breakup options
+            </Text>
+          </View>
+
+          <AppIcon
+            name="chevronRight"
+            size={23}
+            color={Colors.lovePink}
+          />
         </Pressable>
 
         <Text style={styles.footer}>
@@ -573,6 +588,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.rockstarBlue,
     borderRadius: 16,
     padding: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   breakupTitle: {
@@ -596,4 +613,5 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginTop: 30,
   },
+
 });

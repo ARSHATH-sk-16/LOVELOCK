@@ -518,7 +518,11 @@ export default function ChatScreen({
           </View>
 
           <View style={styles.welcomeMessage}>
-            <Text style={styles.welcomeHeart}>♡</Text>
+            <AppIcon
+              name="heart"
+              size={32}
+              color={Colors.softRose}
+            />
             <Text style={styles.welcomeTitle}>
               Your private world
             </Text>
