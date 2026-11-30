@@ -8,7 +8,6 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
-
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
@@ -119,14 +118,11 @@ export default function HomeScreen({
             />
           </View>
 
-          <View style={styles.heartContainer}>
-            <AppIcon
-              name="heart"
-              size={82}
-              color={Colors.softRose}
-            />
-          </View>
-
+          <AppIcon
+            name="heart"
+            size={82}
+            color={Colors.softRose}
+          />
           {isConnected ? (
             <>
               <Text style={styles.cardTitle}>

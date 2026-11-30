@@ -2,17 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
-import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
+import PremiumBreakupManagementScreen from './src/premium/PremiumBreakupManagementScreen';
+import PremiumConnectedCoupleScreen from './src/premium/PremiumConnectedCoupleScreen';
+import PremiumHomeScreen from './src/premium/PremiumHomeScreen';
+import PremiumPartnerConnectionScreen from './src/premium/PremiumPartnerConnectionScreen';
+import PremiumPrivacySettingsScreen from './src/premium/PremiumPrivacySettingsScreen';
+import PremiumProfileScreen from './src/premium/PremiumProfileScreen';
 import ChatScreen from './src/screens/ChatScreen';
-import ConnectedCoupleScreen from './src/screens/ConnectedCoupleScreen';
 import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
 import ForgotPINScreen from './src/screens/ForgotPINScreen';
-import HomeScreen from './src/screens/HomeScreen';
+
 import OTPVerificationScreen from './src/screens/OTPVerificationScreen';
-import PartnerConnectionScreen from './src/screens/PartnerConnectionScreen';
 import PINLoginScreen from './src/screens/PINLoginScreen';
-import PrivacySettingsScreen from './src/screens/PrivacySettingsScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
 import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 
@@ -37,6 +38,7 @@ type Screen =
   | 'privacy';
 
 type AuthMode = 'signin' | 'signup';
+
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
@@ -616,7 +618,7 @@ export default function App() {
 
   if (screen === 'partner') {
     return (
-      <PartnerConnectionScreen
+      <PremiumPartnerConnectionScreen
         userName={userName}
         userId={userId}
         token={authToken}
@@ -665,7 +667,7 @@ export default function App() {
 
   if (screen === 'breakup') {
     return (
-      <BreakupManagementScreen
+      <PremiumBreakupManagementScreen
         userName={userName}
         partnerName={partnerName}
         userId={userId}
@@ -680,7 +682,7 @@ export default function App() {
 
   if (screen === 'profile') {
     return (
-      <ProfileScreen
+      <PremiumProfileScreen
         userName={userName}
         phoneNumber={phone}
         onBack={() => setScreen('complete')}
@@ -711,7 +713,7 @@ export default function App() {
 
   if (screen === 'privacy') {
     return (
-      <PrivacySettingsScreen
+      <PremiumPrivacySettingsScreen
         onBack={() => setScreen('profile')}
       />
     );
@@ -721,7 +723,7 @@ export default function App() {
 
   if (partnerName && relationshipStartDate) {
     return (
-      <ConnectedCoupleScreen
+      <PremiumConnectedCoupleScreen
         userName={userName}
         partnerName={partnerName}
         relationshipStartDate={relationshipStartDate}
@@ -738,7 +740,7 @@ export default function App() {
   // HOME SCREEN
 
   return (
-    <HomeScreen
+    <PremiumHomeScreen
       userName={userName}
       isConnected={false}
       onConnectPartner={() => setScreen('partner')}
