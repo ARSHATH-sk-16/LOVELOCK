@@ -8,10 +8,19 @@ import PremiumHomeScreen from './src/premium/PremiumHomeScreen';
 import PremiumPartnerConnectionScreen from './src/premium/PremiumPartnerConnectionScreen';
 import PremiumPrivacySettingsScreen from './src/premium/PremiumPrivacySettingsScreen';
 import PremiumProfileScreen from './src/premium/PremiumProfileScreen';
+import PremiumChatScreen from './src/premium/PremiumChatScreen';
+import PremiumWelcomeScreen from './src/premium/PremiumWelcomeScreen'
+import PremiumOTPVerficationScreen from './src/premium/PremiumOTPVerificationScreen'
+import PremiumPINLoginScreen from './src/premium/PremiumPINLoginScreen';
+import PremiumProfileSetupScreen from './src/premium/PremiumProfileSetupScreen';
+import PremiumEmailVerificationScreen from './src/premium/PremiumEmailVerificationScreen';
+import PremiumForgotPINScreen from './src/premium/PremiumForgotPINScreen';
+
+
+
 import ChatScreen from './src/screens/ChatScreen';
 import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
 import ForgotPINScreen from './src/screens/ForgotPINScreen';
-
 import OTPVerificationScreen from './src/screens/OTPVerificationScreen';
 import PINLoginScreen from './src/screens/PINLoginScreen';
 import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
@@ -174,7 +183,7 @@ export default function App() {
 
   if (screen === 'welcome') {
     return (
-      <WelcomeScreen
+      <PremiumWelcomeScreen
         onSignIn={(number) => {
           setPhone(number);
           setScreen('pinLogin');
@@ -193,7 +202,7 @@ export default function App() {
 
     if (screen === 'pinLogin') {
       return (
-        <PINLoginScreen
+        <PremiumPINLoginScreen
           phone={phone}
           onBack={() => setScreen('welcome')}
           onForgotPIN={() => setScreen('forgotPIN')}
@@ -340,7 +349,7 @@ export default function App() {
 
     if (screen === 'forgotPIN') {
       return (
-        <ForgotPINScreen
+        <PremiumForgotPINScreen
           phoneNumber={phone}
           onBack={() => setScreen('pinLogin')}
           onResetSuccess={() => setScreen('pinLogin')}
@@ -352,7 +361,7 @@ export default function App() {
 
   if (screen === 'otp') {
     return (
-      <OTPVerificationScreen
+      <PremiumOTPVerficationScreen
         phone={phone}
         onBack={() => setScreen('welcome')}
         onVerify={async (token) => {
@@ -450,7 +459,7 @@ export default function App() {
 
   if (screen === 'profileSetup') {
     return (
-      <ProfileSetupScreen
+      <PremiumProfileSetupScreen
         onComplete={async (name, email, pin) => {
           try {
             const response = await fetch(`${API_URL}/api/users/register`, {
@@ -528,7 +537,7 @@ export default function App() {
 
         if (screen === 'emailVerification') {
           return (
-            <EmailVerificationScreen
+            <PremiumEmailVerificationScreen
               email={userEmail}
               loading={emailVerifying}
               resending={emailResending}
@@ -650,7 +659,7 @@ export default function App() {
 
   if (screen === 'chat') {
     return (
-      <ChatScreen
+      <PremiumChatScreen
         userName={userName}
         partnerName={partnerName}
         userId={userId}
