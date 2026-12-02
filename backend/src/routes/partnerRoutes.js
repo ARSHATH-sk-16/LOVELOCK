@@ -11,9 +11,11 @@ const {
 } = require('../controllers/partnerController');
 
 const authenticateToken = require('../middleware/authMiddleware');
+const requirePremium = require('../middleware/requirePremium');
 
-// All partner routes require login
+// All partner routes require login and active premium access.
 router.use(authenticateToken);
+router.use(requirePremium);
 
 // Send a partner connection request
 router.post('/send', sendPartnerRequest);

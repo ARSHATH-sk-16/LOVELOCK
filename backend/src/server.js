@@ -13,6 +13,8 @@ const partnerRoutes = require('./routes/partnerRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const authRoutes = require('./routes/authRoutes');
 const breakupRoutes = require('./routes/breakupRoutes');
+const premiumRoutes = require('./routes/premiumRoutes');
+
 const authenticateToken = require('./middleware/authMiddleware');
 
 const app = express();
@@ -25,8 +27,9 @@ const io = new Server(server, {
   },
 });
 
-// Authenticate every Socket.IO connection using its JWT.
-io.use((socket, next) => {
+
+// Authenticate every Socket.IO connection using JWT and premium access.
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token;
 
   if (!token) {
@@ -35,15 +38,76 @@ io.use((socket, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    socket.data.userId = decoded.userId;
+    const userId = decoded.userId;
+
+    const premiumResult = await pool.query(
+      `SELECT
+          COALESCE(
+              trial_ends_at > CURRENT_TIMESTAMP
+              OR paid_until > CURRENT_TIMESTAMP,
+              FALSE
+          ) AS is_active
+      FROM premium_entitlements
+      WHERE user_id = $1`,
+      [userId]
+    );
+
+    if (
+      premiumResult.rows.length === 0 ||
+      !premiumResult.rows[0].is_active
+    ) {
+      return next(new Error('PREMIUM_REQUIRED'));
+    }
+
+    socket.data.userId = userId;
     next();
+
   } catch (error) {
-    next(new Error('Invalid or expired authentication token'));
+    console.error('Socket authentication error:', error.message);
+    next(new Error('Authentication or premium verification failed'));
   }
 });
 
+
 io.on('connection',async (socket) => {
   const userId = socket.data.userId;
+
+    // Recheck premium access before every incoming Socket.IO event.
+    socket.use(async (packet, next) => {
+      try {
+        const premiumResult = await pool.query(
+          `SELECT
+              COALESCE(
+                  trial_ends_at > CURRENT_TIMESTAMP
+                  OR paid_until > CURRENT_TIMESTAMP,
+                  FALSE
+              ) AS is_active
+          FROM premium_entitlements
+          WHERE user_id = $1`,
+          [userId]
+        );
+
+        if (
+          premiumResult.rows.length === 0 ||
+          !premiumResult.rows[0].is_active
+        ) {
+          socket.emit('premium_required', {
+            code: 'PREMIUM_REQUIRED',
+            message: 'Your premium access has expired.',
+          });
+
+          socket.disconnect(true);
+
+          return next(new Error('PREMIUM_REQUIRED'));
+        }
+
+        next();
+
+      } catch (error) {
+        console.error('Socket premium check error:', error.message);
+        next(new Error('Unable to verify premium access'));
+      }
+    });
 
   console.log('Authenticated LOVELOCK user connected:', userId);
   
@@ -357,6 +421,7 @@ app.use('/api/partners', partnerRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/breakups', breakupRoutes);
+app.use('/api/premium', premiumRoutes);
 
 app.get('/', (req, res) => {
   res.json({
