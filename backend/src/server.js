@@ -29,6 +29,7 @@ const io = new Server(server, {
 
 
 // Authenticate every Socket.IO connection using JWT and premium access.
+// Authenticate every Socket.IO connection using JWT.
 io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token;
 
@@ -40,74 +41,18 @@ io.use(async (socket, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const userId = decoded.userId;
 
-    const premiumResult = await pool.query(
-      `SELECT
-          COALESCE(
-              trial_ends_at > CURRENT_TIMESTAMP
-              OR paid_until > CURRENT_TIMESTAMP,
-              FALSE
-          ) AS is_active
-      FROM premium_entitlements
-      WHERE user_id = $1`,
-      [userId]
-    );
-
-    if (
-      premiumResult.rows.length === 0 ||
-      !premiumResult.rows[0].is_active
-    ) {
-      return next(new Error('PREMIUM_REQUIRED'));
-    }
-
     socket.data.userId = userId;
     next();
 
   } catch (error) {
     console.error('Socket authentication error:', error.message);
-    next(new Error('Authentication or premium verification failed'));
+    next(new Error('Authentication failed'));
   }
 });
-
 
 io.on('connection',async (socket) => {
   const userId = socket.data.userId;
 
-    // Recheck premium access before every incoming Socket.IO event.
-    socket.use(async (packet, next) => {
-      try {
-        const premiumResult = await pool.query(
-          `SELECT
-              COALESCE(
-                  trial_ends_at > CURRENT_TIMESTAMP
-                  OR paid_until > CURRENT_TIMESTAMP,
-                  FALSE
-              ) AS is_active
-          FROM premium_entitlements
-          WHERE user_id = $1`,
-          [userId]
-        );
-
-        if (
-          premiumResult.rows.length === 0 ||
-          !premiumResult.rows[0].is_active
-        ) {
-          socket.emit('premium_required', {
-            code: 'PREMIUM_REQUIRED',
-            message: 'Your premium access has expired.',
-          });
-
-          socket.disconnect(true);
-
-          return next(new Error('PREMIUM_REQUIRED'));
-        }
-
-        next();
-
-      } catch (error) {
-        console.error('Socket premium check error:', error.message);
-        next(new Error('Unable to verify premium access'));
-      }
-    });
 
   console.log('Authenticated LOVELOCK user connected:', userId);
   
@@ -520,5 +465,6 @@ setInterval(expireBreakups, 30 * 1000);
 const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, () => {
+  console.log('LOVELOCK UPDATED BACKEND - DECEMBER 2026 ❤️');
   console.log(`LOVELOCK server running on port ${PORT}`);
-});
+}); 

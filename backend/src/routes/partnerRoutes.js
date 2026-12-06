@@ -13,23 +13,16 @@ const {
 const authenticateToken = require('../middleware/authMiddleware');
 const requirePremium = require('../middleware/requirePremium');
 
-// All partner routes require login and active premium access.
+// All partner routes require login.
 router.use(authenticateToken);
-router.use(requirePremium);
 
-// Send a partner connection request
-router.post('/send', sendPartnerRequest);
+// Partner management requires active Premium access.
+router.post('/send', requirePremium, sendPartnerRequest);
+router.post('/accept', requirePremium, acceptPartnerRequest);
+router.get('/requests/:user_id', requirePremium, getPartnerRequests);
+router.post('/reject', requirePremium, rejectPartnerRequest);
 
-// Accept a partner connection request
-router.post('/accept', acceptPartnerRequest);
-
-// Get incoming pending partner requests
-router.get('/requests/:user_id', getPartnerRequests);
-
-// Reject a partner connection request
-router.post('/reject', rejectPartnerRequest);
-
-// Get active relationship for a user
+// Relationship lookup remains available after trial expiry.
 router.get('/relationship/:user_id', getUserRelationship);
 
 module.exports = router;

@@ -1,5 +1,5 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import AppIcon from '../components/AppIcon';
 import {
   Alert,
   Platform,
@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import AppIcon from '../components/AppIcon';
 
 type Props = {
   userName: string;
@@ -262,9 +262,164 @@ export default function PremiumProfileScreen({
               <Text style={styles.viewText}>{showPhone ? 'HIDE' : 'VIEW'}</Text>
             </Pressable>
           </View>
-        </Card>
+        
+          </Card>
 
-        <SectionHeading label="STAY IN THE LOOP" title="Notifications" accent={C.cyan} />
+          {/* PREMIUM MEMBERSHIP */}
+          <SectionHeading
+            label="EXCLUSIVE ACCESS"
+            title="Premium membership"
+            accent={C.pink}
+          />
+
+          <Card>
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 14,
+            }}>
+              <View>
+                <Text style={{
+                  color: C.pink,
+                  fontSize: 9,
+                  fontWeight: '900',
+                  letterSpacing: 1.5,
+                }}>
+                  LOVELOCK PREMIUM
+                </Text>
+                <Text style={{
+                  color: C.pinkSoft,
+                  fontSize: 20,
+                  fontWeight: '900',
+                  marginTop: 6,
+                }}>
+                  Keep your love connected.
+                </Text>
+              </View>
+              <AppIcon name="heart" size={32} color={C.pink} />
+            </View>
+
+            <Text style={{
+              color: C.muted,
+              fontSize: 11,
+              lineHeight: 19,
+              marginBottom: 16,
+            }}>
+              Continue enjoying the complete Premium experience
+              even after your 7-day free trial ends.
+            </Text>
+
+            <View style={{ gap: 12, marginBottom: 19 }}>
+              {[
+                'Premium Connected Couple experience',
+                'Premium private Chat experience',
+                'Premium Breakup Management experience',
+                'One year of Premium access',
+              ].map((item, index) => (
+                <View
+                  key={index}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <AppIcon name="heart" size={14} color={C.cyan} />
+                  <Text style={{
+                    color: C.pinkSoft,
+                    fontSize: 11,
+                    marginLeft: 10,
+                    flex: 1,
+                  }}>
+                    {item}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={{
+              height: 1,
+              backgroundColor: C.line,
+              marginBottom: 16,
+            }} />
+
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 17,
+            }}>
+              <View>
+                <Text style={{
+                  color: C.muted,
+                  fontSize: 9,
+                  fontWeight: '800',
+                  letterSpacing: 1,
+                }}>
+                  ONE YEAR MEMBERSHIP
+                </Text>
+                <Text style={{
+                  color: C.pinkSoft,
+                  fontSize: 29,
+                  fontWeight: '900',
+                  marginTop: 4,
+                }}>
+                  ₹10
+                </Text>
+              </View>
+
+              <View style={{
+                backgroundColor: 'rgba(66,223,255,0.10)',
+                borderColor: 'rgba(66,223,255,0.35)',
+                borderWidth: 1,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+              }}>
+                <Text style={{
+                  color: C.cyan,
+                  fontSize: 9,
+                  fontWeight: '900',
+                }}>
+                  365 DAYS
+                </Text>
+              </View>
+            </View>
+
+            <Pressable
+              onPress={() => Alert.alert(
+                'Coming soon ❤️',
+                'LOVELOCK Premium payments will be available once Google Play Billing is connected.'
+              )}
+              style={{
+                borderRadius: 13,
+                paddingVertical: 15,
+                alignItems: 'center',
+                backgroundColor: 'rgba(255,120,200,0.16)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,120,200,0.55)',
+              }}
+            >
+              <Text style={{
+                color: C.pinkSoft,
+                fontSize: 11,
+                fontWeight: '900',
+                letterSpacing: 1.2,
+              }}>
+                UNLOCK PREMIUM
+              </Text>
+            </Pressable>
+
+            <Text style={{
+              color: C.muted,
+              fontSize: 9,
+              textAlign: 'center',
+              marginTop: 11,
+            }}>
+              One payment · One full year · All Premium experiences
+            </Text>
+          </Card>
+
+          <SectionHeading label="STAY IN THE LOOP" title="Notifications" accent={C.cyan} />
+
+
         <Card>
           <Text style={styles.cardTitle}>NOTIFICATION PREFERENCES</Text>
           <SettingRow

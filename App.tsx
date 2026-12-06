@@ -3,28 +3,23 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import PremiumBreakupManagementScreen from './src/premium/PremiumBreakupManagementScreen';
-import PremiumConnectedCoupleScreen from './src/premium/PremiumConnectedCoupleScreen';
-import PremiumHomeScreen from './src/premium/PremiumHomeScreen';
-import PremiumPartnerConnectionScreen from './src/premium/PremiumPartnerConnectionScreen';
-import PremiumPrivacySettingsScreen from './src/premium/PremiumPrivacySettingsScreen';
-import PremiumProfileScreen from './src/premium/PremiumProfileScreen';
 import PremiumChatScreen from './src/premium/PremiumChatScreen';
-import PremiumWelcomeScreen from './src/premium/PremiumWelcomeScreen'
-import PremiumOTPVerficationScreen from './src/premium/PremiumOTPVerificationScreen'
-import PremiumPINLoginScreen from './src/premium/PremiumPINLoginScreen';
-import PremiumProfileSetupScreen from './src/premium/PremiumProfileSetupScreen';
+import PremiumConnectedCoupleScreen from './src/premium/PremiumConnectedCoupleScreen';
 import PremiumEmailVerificationScreen from './src/premium/PremiumEmailVerificationScreen';
 import PremiumForgotPINScreen from './src/premium/PremiumForgotPINScreen';
+import PremiumHomeScreen from './src/premium/PremiumHomeScreen';
+import PremiumOTPVerficationScreen from './src/premium/PremiumOTPVerificationScreen';
+import PremiumPartnerConnectionScreen from './src/premium/PremiumPartnerConnectionScreen';
+import PremiumPINLoginScreen from './src/premium/PremiumPINLoginScreen';
+import PremiumPrivacySettingsScreen from './src/premium/PremiumPrivacySettingsScreen';
+import PremiumProfileScreen from './src/premium/PremiumProfileScreen';
+import PremiumProfileSetupScreen from './src/premium/PremiumProfileSetupScreen';
+import PremiumWelcomeScreen from './src/premium/PremiumWelcomeScreen';
 
-
-
+import ConnectedCoupleScreen from './src/screens/ConnectedCoupleScreen';
 import ChatScreen from './src/screens/ChatScreen';
-import EmailVerificationScreen from './src/screens/EmailVerificationScreen';
-import ForgotPINScreen from './src/screens/ForgotPINScreen';
-import OTPVerificationScreen from './src/screens/OTPVerificationScreen';
-import PINLoginScreen from './src/screens/PINLoginScreen';
-import ProfileSetupScreen from './src/screens/ProfileSetupScreen';
-import WelcomeScreen from './src/screens/WelcomeScreen';
+import BreakupManagementScreen from './src/screens/BreakupManagementScreen';
+
 
 
 const API_URL =
@@ -48,6 +43,14 @@ type Screen =
 
 type AuthMode = 'signin' | 'signup';
 
+type PremiumAccessType = 'trial' | 'paid' | 'expired';
+
+type PremiumStatus = {
+  accessType: PremiumAccessType;
+  isPremiumActive: boolean;
+  accessExpiresAt: string | null;
+};
+
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('welcome');
@@ -59,6 +62,7 @@ export default function App() {
   const [partnerName, setPartnerName] = useState('');
   const [userId, setUserId] = useState('');
   const [authToken, setAuthToken] = useState('');
+  const [premiumStatus, setPremiumStatus] = useState<PremiumStatus | null>(null);
   const [appSocket, setAppSocket] = useState<Socket | null>(null);
   const [relationshipId, setRelationshipId] = useState('');
   const [isPartnerOnline, setIsPartnerOnline] = useState(false);
@@ -89,6 +93,47 @@ export default function App() {
       }
     };
 
+    
+      const fetchPremiumStatus = async (token: string) => {
+        try {
+          const response = await fetch(`${API_URL}/api/premium/status`, {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            console.error('Premium status error:', result.message);
+            return;
+          }
+
+          // Backend sends Premium details inside result.premium.
+          const premium = result.premium ?? result;
+
+          const accessType: PremiumAccessType =
+            premium.accessType === 'paid' || premium.accessType === 'trial'
+              ? premium.accessType
+              : 'expired';
+
+          setPremiumStatus({
+            accessType,
+            isPremiumActive: Boolean(
+              premium.isActive ??
+              premium.is_premium_active ??
+              premium.isPremiumActive
+            ),
+            accessExpiresAt: premium.accessExpiresAt ?? null,
+          });
+
+          console.log('LOVELOCK Premium access:', accessType);
+        } catch (error) {
+          console.error('Premium status loading error:', error);
+        }
+      };
+
 
     useEffect(() => {
       const restoreSession = async () => {
@@ -101,6 +146,11 @@ export default function App() {
             setPhone(session.phone || '');
             setUserId(session.userId || '');
             setAuthToken(session.token || '');
+
+            if (session.token) {
+              await fetchPremiumStatus(session.token);
+            }
+
             setUserName(session.userName || '');
             setPartnerName(session.partnerName || '');
             setRelationshipId(session.relationshipId || '');
@@ -278,6 +328,7 @@ export default function App() {
 
               const loggedInUser = result.user;
               setAuthToken(result.token);
+              await fetchPremiumStatus(result.token);
 
               setUserId(loggedInUser.id);
               setUserName(loggedInUser.full_name || '');
@@ -323,7 +374,7 @@ export default function App() {
                 setRelationshipId(restoredRelationshipId);
                 setRelationshipStartDate(restoredStartDate);
               }
-              setAuthToken(result.token);
+              
               await saveSession({
                 phone,
                 userId: loggedInUser.id,
@@ -420,6 +471,10 @@ export default function App() {
                   ? new Date(relationshipResult.relationship.relationship_start_date)
                   : null;
 
+              if (result.token) {
+                await fetchPremiumStatus(result.token);
+              }
+              
               await saveSession({
                 phone,
                 userId: result.user.id,
@@ -566,6 +621,10 @@ export default function App() {
                     return;
                   }
 
+                  if (result.token) {
+                    await fetchPremiumStatus(result.token);
+                  }
+
                   await saveSession({
                     phone,
                     userId,
@@ -658,8 +717,12 @@ export default function App() {
   // PRIVATE CHAT
 
   if (screen === 'chat') {
+    const ChatComponent =
+    premiumStatus?.accessType === 'expired'
+      ? ChatScreen
+      : PremiumChatScreen;
     return (
-      <PremiumChatScreen
+      <ChatComponent
         userName={userName}
         partnerName={partnerName}
         userId={userId}
@@ -675,8 +738,12 @@ export default function App() {
   // BREAKUP MANAGEMENT
 
   if (screen === 'breakup') {
+    const BreakupManagementComponent =
+    premiumStatus?.accessType === 'expired'
+      ? BreakupManagementScreen
+      : PremiumBreakupManagementScreen;
     return (
-      <PremiumBreakupManagementScreen
+      <BreakupManagementComponent
         userName={userName}
         partnerName={partnerName}
         userId={userId}
@@ -704,6 +771,7 @@ export default function App() {
             setPartnerName('');
             setUserId('');
             setAuthToken('');
+            setPremiumStatus(null);
             setRelationshipId('');
             setRelationshipStartDate(null);
 
@@ -731,8 +799,12 @@ export default function App() {
   // CONNECTED COUPLE DASHBOARD
 
   if (partnerName && relationshipStartDate) {
+    const ConnectedCoupleComponent =
+  premiumStatus?.accessType === 'expired'
+    ? ConnectedCoupleScreen
+    : PremiumConnectedCoupleScreen;
     return (
-      <PremiumConnectedCoupleScreen
+      <ConnectedCoupleComponent
         userName={userName}
         partnerName={partnerName}
         relationshipStartDate={relationshipStartDate}

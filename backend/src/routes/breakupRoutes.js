@@ -3,7 +3,6 @@ const express = require('express');
 const router = express.Router();
 
 const authenticateToken = require('../middleware/authMiddleware');
-const requirePremium = require('../middleware/requirePremium');
 
 const {
   getBreakupStatus,
@@ -13,9 +12,8 @@ const {
   cancelBreakup,
 } = require('../controllers/breakupController');
 
-// All breakup routes require login and active premium access.
+// All breakup routes require login.
 router.use(authenticateToken);
-router.use(requirePremium);
 
 // Get breakup status.
 router.get('/:relationship_id', getBreakupStatus);
