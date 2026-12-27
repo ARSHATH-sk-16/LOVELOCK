@@ -27,6 +27,8 @@ const io = new Server(server, {
   },
 });
 
+app.set('io', io);
+
 
 // Authenticate every Socket.IO connection using JWT and premium access.
 // Authenticate every Socket.IO connection using JWT.
@@ -39,10 +41,22 @@ io.use(async (socket, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const userId = decoded.userId;
+      const userId = decoded.userId;
 
-    socket.data.userId = userId;
-    next();
+      const userResult = await pool.query(
+        `SELECT id
+        FROM users
+        WHERE id = $1
+          AND is_active = TRUE`,
+        [userId]
+      );
+
+      if (userResult.rows.length === 0) {
+        return next(new Error('Account is no longer active'));
+      }
+
+      socket.data.userId = userId;
+      next();
 
   } catch (error) {
     console.error('Socket authentication error:', error.message);

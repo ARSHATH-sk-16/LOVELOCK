@@ -196,6 +196,34 @@ export default function App() {
           }
         );
 
+        socket.on('partner_deleted', async () => {
+          console.log('LOVELOCK partner account deleted.');
+
+          setPartnerName('');
+          setRelationshipId('');
+          setRelationshipStartDate(null);
+          setIsPartnerOnline(false);
+
+          try {
+            const savedSession = await AsyncStorage.getItem('lovelock_session');
+
+            if (savedSession) {
+              const session = JSON.parse(savedSession);
+
+              await saveSession({
+                ...session,
+                partnerName: '',
+                relationshipId: '',
+                relationshipStartDate: null,
+              });
+            }
+          } catch (error) {
+            console.error('Partner deletion session update error:', error);
+          }
+
+          setScreen('complete');
+        });
+
         setAppSocket(socket);
 
         socket.on('connect', () => {
@@ -781,6 +809,44 @@ export default function App() {
             alert('Unable to log out. Please try again.');
           }
         }}
+
+        onDeleteAccount={async () => {
+          try {
+            const response = await fetch(`${API_URL}/api/users/account`, {
+              method: 'DELETE',
+              headers: {
+                Authorization: `Bearer ${authToken}`,
+              },
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+              alert(result.message || 'Unable to delete your account.');
+              return;
+            }
+
+            alert('Your LOVELOCK account has been permanently deleted. ❤️');
+
+            // Reuse the existing logout and session cleanup.
+            await AsyncStorage.removeItem('lovelock_session');
+
+            setPhone('');
+            setUserName('');
+            setPartnerName('');
+            setUserId('');
+            setAuthToken('');
+            setPremiumStatus(null);
+            setRelationshipId('');
+            setRelationshipStartDate(null);
+            setScreen('welcome');
+
+          } catch (error) {
+            console.error('Account deletion error:', error);
+            alert('Unable to connect to LOVELOCK server. Please try again.');
+          }
+        }}
+
         onOpenPrivacy={() => setScreen('privacy')}
       />
     );

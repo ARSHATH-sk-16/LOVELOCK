@@ -58,8 +58,15 @@ export default function PremiumPartnerConnectionScreen({
   const [incomingSenderName, setIncomingSenderName] = useState('');
   const [incomingSenderPhone, setIncomingSenderPhone] = useState('');
 
+  
   useEffect(() => {
     const fetchIncomingRequest = async () => {
+      // Wait until the user ID and authentication token are available.
+      if (!userId?.trim() || !token?.trim()) {
+        setLoadingRequest(false);
+        return;
+      }
+
       setLoadingRequest(true);
 
       try {
@@ -101,7 +108,8 @@ export default function PremiumPartnerConnectionScreen({
     };
 
     fetchIncomingRequest();
-  }, [userId,token]);
+  }, [userId, token]);
+
 
   
   const handleContinue = async () => {

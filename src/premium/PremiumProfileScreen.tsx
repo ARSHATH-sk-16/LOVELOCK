@@ -19,6 +19,7 @@ type Props = {
   phoneNumber: string;
   onBack: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => Promise<void>;
   onOpenPrivacy: () => void;
 };
 
@@ -41,6 +42,7 @@ export default function PremiumProfileScreen({
   phoneNumber,
   onBack,
   onLogout,
+  onDeleteAccount,
   onOpenPrivacy,
 }: Props) {
   const [name, setName] = useState(userName);
@@ -75,22 +77,28 @@ export default function PremiumProfileScreen({
   };
 
   const confirmDelete = () => {
-    const message = 'Account deletion will permanently remove your account and associated data once connected to the backend. This frontend preview does not delete anything.';
+    const message =
+      'Permanently delete your LOVELOCK account?\n\n' +
+      'Your account and personal data will be deleted. ' +
+      'If you are connected to a partner, your relationship will end ' +
+      'and the entire shared chat history will be deleted for both of you.\n\n' +
+      'This action cannot be undone.';
+
     if (Platform.OS === 'web') {
-      if (window.confirm(`Delete account?\n\n${message}`)) {
-        window.alert('Backend required\n\nAccount deletion will be implemented with secure server-side confirmation.');
+      if (window.confirm(message)) {
+        void onDeleteAccount();
       }
       return;
     }
-    Alert.alert('Delete account?', message, [
+
+    Alert.alert('Delete LOVELOCK account?', message, [
       { text: 'Keep account', style: 'cancel' },
       {
-        text: 'Continue',
+        text: 'Permanently Delete',
         style: 'destructive',
-        onPress: () => Alert.alert(
-          'Backend required',
-          'Account deletion will be implemented with secure server-side confirmation.',
-        ),
+        onPress: () => {
+          void onDeleteAccount();
+        },
       },
     ]);
   };

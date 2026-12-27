@@ -281,9 +281,173 @@ const findUserByPhone = async (req, res) => {
 };
 
 
+const deleteUserAccount = async (req, res) => {
+  let client;
+  let transactionStarted = false;
+
+  try {
+    client = await pool.connect();
+
+    await client.query('BEGIN');
+    transactionStarted = true;
+
+    const userId = req.user.id;
+
+    // Lock the account before deleting anything.
+    const userResult = await client.query(
+      `SELECT id
+       FROM users
+       WHERE id = $1
+         AND is_active = TRUE
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (userResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+
+      return res.status(404).json({
+        status: 'error',
+        message: 'Account not found or already deleted.',
+      });
+    }
+
+    // Lock all relationships involving this user.
+    const relationshipResult = await client.query(
+      `SELECT
+         id,
+         partner_one_id,
+         partner_two_id,
+         status
+       FROM relationships
+       WHERE partner_one_id = $1
+          OR partner_two_id = $1
+       FOR UPDATE`,
+      [userId]
+    );
+
+    const relationshipIds = relationshipResult.rows.map(
+      (relationship) => relationship.id
+    );
+
+    const partnerIds = relationshipResult.rows
+      .filter((relationship) => relationship.status === 'active')
+      .map((relationship) =>
+        relationship.partner_one_id === userId
+          ? relationship.partner_two_id
+          : relationship.partner_one_id
+      );
+
+    // Delete shared messages and breakup requests.
+    if (relationshipIds.length > 0) {
+      await client.query(
+        `DELETE FROM messages
+         WHERE relationship_id = ANY($1::uuid[])`,
+        [relationshipIds]
+      );
+
+      await client.query(
+        `DELETE FROM breakup_requests
+         WHERE relationship_id = ANY($1::uuid[])`,
+        [relationshipIds]
+      );
+    }
+
+    // Remove remaining breakup requests initiated by this user.
+    await client.query(
+      `DELETE FROM breakup_requests
+       WHERE initiated_by = $1`,
+      [userId]
+    );
+
+    // Remove partner requests involving this user.
+    await client.query(
+      `DELETE FROM partner_requests
+       WHERE sender_id = $1
+          OR receiver_id = $1`,
+      [userId]
+    );
+
+    // Remove relationship records.
+    if (relationshipIds.length > 0) {
+      await client.query(
+        `DELETE FROM relationships
+         WHERE id = ANY($1::uuid[])`,
+        [relationshipIds]
+      );
+    }
+
+    // Permanently delete the account.
+    await client.query(
+      `DELETE FROM users
+       WHERE id = $1`,
+      [userId]
+    );
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+
+    // Notify partners and disconnect sockets after deletion is committed.
+    try {
+      const io = req.app.get('io');
+
+      if (io) {
+        for (const partnerId of partnerIds) {
+          io.to(`user_${partnerId}`).emit('partner_deleted');
+        }
+
+        const deletedUserSockets = await io
+          .in(`user_${userId}`)
+          .fetchSockets();
+
+        for (const socket of deletedUserSockets) {
+          socket.disconnect(true);
+        }
+      }
+    } catch (socketError) {
+      console.error(
+        'Post-deletion socket notification error:',
+        socketError.message
+      );
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Your LOVELOCK account has been permanently deleted.',
+    });
+
+  } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error(
+          'Account deletion rollback error:',
+          rollbackError.message
+        );
+      }
+    }
+
+    console.error('Account deletion error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to delete your account. Please try again.',
+    });
+
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+};
+
+
 module.exports = {
   registerUser,
   getUserProfile,
   updateUserProfile,
   findUserByPhone,
+  deleteUserAccount,
 };

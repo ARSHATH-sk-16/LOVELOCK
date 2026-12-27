@@ -11,16 +11,15 @@ const {
 } = require('../controllers/partnerController');
 
 const authenticateToken = require('../middleware/authMiddleware');
-const requirePremium = require('../middleware/requirePremium');
 
 // All partner routes require login.
 router.use(authenticateToken);
 
 // Partner management requires active Premium access.
-router.post('/send', requirePremium, sendPartnerRequest);
-router.post('/accept', requirePremium, acceptPartnerRequest);
-router.get('/requests/:user_id', requirePremium, getPartnerRequests);
-router.post('/reject', requirePremium, rejectPartnerRequest);
+router.post('/send',  sendPartnerRequest);
+router.post('/accept',  acceptPartnerRequest);
+router.get('/requests/:user_id',  getPartnerRequests);
+router.post('/reject',  rejectPartnerRequest);
 
 // Relationship lookup remains available after trial expiry.
 router.get('/relationship/:user_id', getUserRelationship);

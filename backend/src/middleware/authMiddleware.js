@@ -1,7 +1,8 @@
 
 const jwt = require('jsonwebtoken');
+const pool = require('../config/database');
 
-const authenticateToken = (req, res, next) => {
+const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   const token = authHeader && authHeader.startsWith('Bearer ')
@@ -18,15 +19,33 @@ const authenticateToken = (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    const result = await pool.query(
+      `SELECT id
+       FROM users
+       WHERE id = $1
+         AND is_active = TRUE`,
+      [decoded.userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'Your account is no longer active. Please log in again.',
+      });
+    }
+
     req.user = {
       id: decoded.userId,
     };
 
     next();
+
   } catch (error) {
+    console.error('Authentication error:', error.message);
+
     return res.status(401).json({
       status: 'error',
-      message: 'Invalid or expired authentication token.',
+      message: 'Invalid authentication or account unavailable.',
     });
   }
 };
