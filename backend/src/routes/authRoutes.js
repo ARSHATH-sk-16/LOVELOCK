@@ -3,6 +3,8 @@ const router = express.Router();
 
 const {
   verifyDevelopmentOTP,
+  sendWhatsAppSignupOTP,
+  verifyWhatsAppSignupOTP,
   loginWithPIN,
   sendEmailVerification,
   verifyEmailCode,
@@ -21,5 +23,9 @@ router.post('/verify-email', verifyEmailCode);
 router.post('/forgot-pin', sendPINResetCode);
 
 router.post('/reset-pin', resetPINWithCode);
+
+router.post('/send-whatsapp-otp', sendWhatsAppSignupOTP);
+
+router.post('/verify-whatsapp-otp', verifyWhatsAppSignupOTP);
 
 module.exports = router;

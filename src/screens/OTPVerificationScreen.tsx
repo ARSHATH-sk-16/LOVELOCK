@@ -1,6 +1,6 @@
 
 import AppIcon from '../components/AppIcon';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -34,6 +34,41 @@ export default function OTPVerificationScreen({
 }: Props) {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const sendOTP = async () => {
+      try {
+        setLoading(true);
+
+        const response = await fetch(
+          `${API_URL}/api/auth/send-whatsapp-otp`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              phone_number: phone,
+            }),
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          alert(result.message || 'Unable to send WhatsApp OTP.');
+        } else {
+          alert('LOVELOCK verification code sent to your WhatsApp! ❤️');
+        }
+      } catch (error) {
+        console.error('WhatsApp OTP sending error:', error);
+        alert('Unable to connect to LOVELOCK server.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    sendOTP();
+  }, [phone]);
 
   const handleVerify = async () => {
     if (otp.length !== 6) {

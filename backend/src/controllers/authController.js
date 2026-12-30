@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
 const sendEmail = require('../services/emailService');
 const jwt = require('jsonwebtoken');
+const sendWhatsAppOTP = require('../services/whatsappService');
 
 const verifyDevelopmentOTP = async (req, res) => {
   try {
@@ -637,9 +638,247 @@ const resetPINWithCode = async (req, res) => {
   }
 };
 
+// Send WhatsApp OTP during signup
+const sendWhatsAppSignupOTP = async (req, res) => {
+  try {
+    const { phone_number } = req.body;
+
+    if (!phone_number || typeof phone_number !== 'string') {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number is required.',
+      });
+    }
+
+    const cleanPhone = phone_number.trim();
+
+    if (!/^\+?\d{10,15}$/.test(cleanPhone)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Please enter a valid mobile number.',
+      });
+    }
+
+    // Prevent OTP signup for an already registered number.
+    const existingUser = await pool.query(
+      'SELECT id FROM users WHERE phone_number = $1 LIMIT 1',
+      [cleanPhone]
+    );
+
+    if (existingUser.rows.length > 0) {
+      return res.status(409).json({
+        status: 'error',
+        message: 'This mobile number is already registered.',
+      });
+    }
+
+    // Limit OTP requests to one per minute.
+    const recentOTP = await pool.query(
+      `SELECT id FROM phone_verification_codes
+       WHERE phone_number = $1
+       AND created_at > NOW() - INTERVAL '60 seconds'
+       LIMIT 1`,
+      [cleanPhone]
+    );
+
+    if (recentOTP.rows.length > 0) {
+      return res.status(429).json({
+        status: 'error',
+        message: 'Please wait one minute before requesting another code.',
+      });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = await bcrypt.hash(otp, 10);
+
+    // Invalidate older unused codes.
+    await pool.query(
+      `UPDATE phone_verification_codes
+       SET used_at = NOW()
+       WHERE phone_number = $1 AND used_at IS NULL`,
+      [cleanPhone]
+    );
+
+    const savedOTP = await pool.query(
+      `INSERT INTO phone_verification_codes
+       (phone_number, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '10 minutes')
+       RETURNING id`,
+      [cleanPhone, codeHash]
+    );
+
+    try {
+      await sendWhatsAppOTP(cleanPhone, otp);
+    } catch (sendError) {
+      await pool.query(
+        `UPDATE phone_verification_codes
+         SET used_at = NOW()
+         WHERE id = $1`,
+        [savedOTP.rows[0].id]
+      );
+
+      throw sendError;
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Verification code sent to your WhatsApp number.',
+    });
+
+  } catch (error) {
+    console.error('WhatsApp OTP sending error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'Unable to send verification code. Please try again.',
+    });
+  }
+};
+
+
+// Verify WhatsApp OTP during signup
+const verifyWhatsAppSignupOTP = async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { phone_number, otp } = req.body;
+
+    if (!phone_number || !otp) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Mobile number and verification code are required.',
+      });
+    }
+
+    const cleanPhone = String(phone_number).trim();
+
+    if (!/^\d{6}$/.test(String(otp))) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Please enter a valid six-digit code.',
+      });
+    }
+
+    await client.query('BEGIN');
+
+    const result = await client.query(
+      `SELECT id, code_hash, attempts
+       FROM phone_verification_codes
+       WHERE phone_number = $1
+       AND used_at IS NULL
+       AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [cleanPhone]
+    );
+
+    if (result.rows.length === 0) {
+      await client.query('ROLLBACK');
+
+      return res.status(401).json({
+        status: 'error',
+        message: 'Verification code is invalid or expired.',
+      });
+    }
+
+    const savedOTP = result.rows[0];
+
+    if (savedOTP.attempts >= 5) {
+      await client.query(
+        `UPDATE phone_verification_codes
+         SET used_at = NOW()
+         WHERE id = $1`,
+        [savedOTP.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.status(429).json({
+        status: 'error',
+        message: 'Too many incorrect attempts. Please request a new code.',
+      });
+    }
+
+    const isValid = await bcrypt.compare(
+      String(otp),
+      savedOTP.code_hash
+    );
+
+    if (!isValid) {
+      const newAttempts = Number(savedOTP.attempts) + 1;
+
+      await client.query(
+        `UPDATE phone_verification_codes
+         SET attempts = $1,
+             used_at = CASE WHEN $1 >= 5 THEN NOW() ELSE used_at END
+         WHERE id = $2`,
+        [newAttempts, savedOTP.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.status(401).json({
+        status: 'error',
+        message: 'Incorrect verification code.',
+      });
+    }
+
+    await client.query(
+      `UPDATE phone_verification_codes
+       SET used_at = NOW()
+       WHERE id = $1`,
+      [savedOTP.id]
+    );
+
+    await client.query('COMMIT');
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        status: 'error',
+        message: 'Authentication configuration is missing.',
+      });
+    }
+
+    const verificationToken = jwt.sign(
+      {
+        phone_number: cleanPhone,
+        purpose: 'signup',
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: '10m',
+      }
+    );
+
+    return res.status(200).json({
+      status: 'success',
+      verified: true,
+      message: 'WhatsApp number verified successfully.',
+      phone_number: cleanPhone,
+      verification_token: verificationToken,
+      expires_in: 600,
+    });
+
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('WhatsApp OTP verification error:', error.message);
+
+    return res.status(500).json({
+      status: 'error',
+      message: 'OTP verification failed. Please try again.',
+    });
+
+  } finally {
+    client.release();
+  }
+};
+
 
 module.exports = {
   verifyDevelopmentOTP,
+  sendWhatsAppSignupOTP,
+  verifyWhatsAppSignupOTP,
   loginWithPIN,
   sendEmailVerification,
   verifyEmailCode,

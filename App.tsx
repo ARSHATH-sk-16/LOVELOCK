@@ -650,6 +650,7 @@ export default function App() {
                   }
 
                   if (result.token) {
+                    setAuthToken(result.token);
                     await fetchPremiumStatus(result.token);
                   }
 

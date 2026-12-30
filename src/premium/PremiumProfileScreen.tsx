@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -45,9 +45,7 @@ export default function PremiumProfileScreen({
   onDeleteAccount,
   onOpenPrivacy,
 }: Props) {
-  const [name, setName] = useState(userName);
-  const [bio, setBio] = useState('Two hearts. One private world.');
-  const [editing, setEditing] = useState(false);
+  const name = userName;
   const [notifications, setNotifications] = useState(true);
   const [messageNotifications, setMessageNotifications] = useState(true);
   const [relationshipNotifications, setRelationshipNotifications] = useState(true);
@@ -56,14 +54,6 @@ export default function PremiumProfileScreen({
   const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2)
     .map(part => part[0]?.toUpperCase()).join('') || 'L';
 
-  const saveProfile = () => {
-    if (!name.trim()) {
-      Alert.alert('Name required', 'Please enter your name.');
-      return;
-    }
-    setEditing(false);
-    Alert.alert('Profile updated', 'Your changes are saved in this preview.');
-  };
 
   const confirmLogout = () => {
     if (Platform.OS === 'web') {
@@ -228,50 +218,33 @@ export default function PremiumProfileScreen({
         <Card>
           <View style={styles.cardHeading}>
             <Text style={styles.cardTitle}>PROFILE DETAILS</Text>
-            <Pressable
-              onPress={() => (editing ? saveProfile() : setEditing(true))}
-              style={styles.editButton}
-            >
-              <Text style={styles.editText}>{editing ? 'SAVE' : 'EDIT'}</Text>
-            </Pressable>
           </View>
 
           <Text style={styles.inputLabel}>YOUR NAME</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            editable={editing}
-            placeholder="Enter your name"
-            placeholderTextColor="#77758F"
-            style={styles.input}
-          />
-
-          <Text style={[styles.inputLabel, { color: '#6aecfd' }]}>
-            ABOUT YOU
-            </Text>
-          <TextInput
-            value={bio}
-            onChangeText={setBio}
-            editable={editing}
-            placeholder="Write something about yourself"
-            placeholderTextColor="#77758F"
-            multiline
-            style={[styles.input, styles.bioInput]}
-          />
+          <Text style={styles.input}>
+            {name || 'Your name'}
+          </Text>
 
           <Text style={[styles.inputLabel, { color: '#a742ff' }]}>
             MOBILE NUMBER
-            </Text>
+          </Text>
+
           <View style={styles.phoneRow}>
             <Text style={styles.phoneValue}>
-              {showPhone ? phoneNumber : phoneNumber ? `••••••••${phoneNumber.slice(-4)}` : 'Not available'}
+              {showPhone
+                ? phoneNumber
+                : phoneNumber
+                  ? `••••••••${phoneNumber.slice(-4)}`
+                  : 'Not available'}
             </Text>
+
             <Pressable onPress={() => setShowPhone(!showPhone)}>
-              <Text style={styles.viewText}>{showPhone ? 'HIDE' : 'VIEW'}</Text>
+              <Text style={styles.viewText}>
+                {showPhone ? 'HIDE' : 'VIEW'}
+              </Text>
             </Pressable>
           </View>
-        
-          </Card>
+        </Card>
 
           {/* PREMIUM MEMBERSHIP */}
           <SectionHeading
@@ -603,11 +576,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.15,
     marginBottom: 12,
     },
-  editButton: {
-    borderRadius: 10, paddingHorizontal: 13, paddingVertical: 7,
-    backgroundColor: 'rgba(168,137,255,0.12)',
-    borderWidth: 1, borderColor: 'rgba(185,178,232,0.38)',
-  },
+  
   editText: { color: C.blue, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   inputLabel: {
     color: '#FF78C8',
@@ -622,7 +591,7 @@ const styles = StyleSheet.create({
     borderRadius: 11, color: C.pinkSoft, paddingHorizontal: 13,
     paddingVertical: 12, fontSize: 12,
   },
-  bioInput: { minHeight: 74, textAlignVertical: 'top' },
+  
   phoneRow: {
     backgroundColor: '#05060D', borderWidth: 1, borderColor: 'rgba(126,145,210,0.32)',
     borderRadius: 11, padding: 13, flexDirection: 'row',

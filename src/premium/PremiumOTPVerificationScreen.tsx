@@ -1,6 +1,6 @@
 import { Image } from 'react-native';
 import AppIcon from '../components/AppIcon';
-import React, { useState } from 'react';
+import React, { useState,useEffect } from 'react';
 import {
   View,
   Text,
@@ -35,6 +35,41 @@ export default function OTPVerificationScreen({
 }: Props) {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const sendOTP = async () => {
+      try {
+        setLoading(true);
+
+        const response = await fetch(
+          `${API_URL}/api/auth/send-whatsapp-otp`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              phone_number: phone,
+            }),
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          alert(result.message || 'Unable to send WhatsApp OTP.');
+        } else {
+          alert('LOVELOCK verification code sent to your WhatsApp! ❤️');
+        }
+      } catch (error) {
+        console.error('WhatsApp OTP sending error:', error);
+        alert('Unable to connect to LOVELOCK server.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    sendOTP();
+  }, [phone]);
 
   const handleVerify = async () => {
     if (otp.length !== 6) {
@@ -46,7 +81,7 @@ export default function OTPVerificationScreen({
       setLoading(true);
 
       const response = await fetch(
-        `${API_URL}/api/auth/dev/verify-otp`,
+        `${API_URL}/api/auth/verify-whatsapp-otp`,
         {
           method: 'POST',
           headers: {
@@ -257,7 +292,7 @@ export default function OTPVerificationScreen({
                 </View>
 
                 <Text style={styles.hint}>
-                  DEVELOPMENT MODE · TEST OTP: 123456
+                   CHECK YOUR WHATSAPP FOR YOUR 6-DIGIT CODE
                 </Text>
 
                 {/* Verify Button */}
@@ -309,7 +344,7 @@ export default function OTPVerificationScreen({
                   />
 
                   <Text style={styles.noteText}>
-                    WhatsApp verification will be connected later.
+                    Your verification code was sent securely through WhatsApp.
                   </Text>
                 </View>
               </View>
