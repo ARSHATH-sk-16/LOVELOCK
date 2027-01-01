@@ -986,13 +986,9 @@ export default function PremiumChatScreen({
       />
 
       <KeyboardAvoidingView
-        style={{
-          flex: 1,
-          paddingTop:
-            Platform.OS === 'android'
-              ? StatusBar.currentHeight ?? 0
-              : 0,
-        }}
+        style={{ flex: 1 }}
+        behavior="height"
+        keyboardVerticalOffset={0}
       >
 
         {/* CHAT HEADER */}

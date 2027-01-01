@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { BackHandler , Platform } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import PremiumBreakupManagementScreen from './src/premium/PremiumBreakupManagementScreen';
 import PremiumChatScreen from './src/premium/PremiumChatScreen';
@@ -250,6 +250,44 @@ export default function App() {
           setAppSocket(null);
         };
       }, [authToken, userId, relationshipId]);
+
+      // handles back on physical device
+      useEffect(() => {
+        const backHandler = BackHandler.addEventListener(
+          'hardwareBackPress',
+          () => {
+            switch (screen) {
+              case 'chat':
+              case 'breakup':
+              case 'profile':
+                setScreen('complete');
+                return true;
+
+              case 'privacy':
+                setScreen('profile');
+                return true;
+
+              case 'partner':
+                setScreen('complete');
+                return true;
+
+              case 'pinLogin':
+              case 'otp':
+                setScreen('welcome');
+                return true;
+
+              case 'forgotPIN':
+                setScreen('pinLogin');
+                return true;
+
+              default:
+                return false;
+            }
+          }
+        );
+
+        return () => backHandler.remove();
+      }, [screen]);
 
     if (isRestoringSession) {
       return null;
