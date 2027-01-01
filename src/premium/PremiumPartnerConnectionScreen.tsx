@@ -15,10 +15,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
 
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:5000'
-    : 'http://localhost:5000';
+const API_URL = 'https://lovelock-btyg.onrender.com';
 
 type Props = {
   userName: string;

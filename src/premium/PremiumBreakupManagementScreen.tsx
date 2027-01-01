@@ -6,10 +6,7 @@ import {
 } from 'react-native';
 import AppIcon from '../components/AppIcon';
 
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:5000'
-    : 'http://localhost:5000';
+const API_URL = 'https://lovelock-btyg.onrender.com';
 
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../theme/colors';
